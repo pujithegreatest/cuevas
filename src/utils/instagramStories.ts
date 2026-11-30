@@ -72,13 +72,14 @@ export async function composeInstagramStoryVideo(
   videoUrl: string,
   overlayPngBase64: string,
   tag: string,
-  videoFrame?: ShareToInstagramStoryOpts["videoFrame"]
+  videoFrame?: ShareToInstagramStoryOpts["videoFrame"],
+  accountToken?: string
 ): Promise<string | undefined> {
   try {
     console.log(tag, "requesting Firebase video composition");
     const response = await fetch(`${BACKEND_URL}/instagramStoryVideo`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(accountToken ? { Authorization: "Bearer " + accountToken } : {}) },
       body: JSON.stringify({ videoUrl, overlayPngBase64, videoFrame }),
     });
     const data = await response.json().catch(() => ({}));

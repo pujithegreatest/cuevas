@@ -15,6 +15,15 @@ const inputArgs = (file) => ["-hide_banner", "-nostdin", "-protocol_whitelist", 
 
 class VideoError extends Error {}
 
+function hasExtendedVideoTier(uid) {
+  return uid === EXTENDED_ACCOUNT;
+}
+
+async function verifyVideoAccount(req) {
+  const token = /^Bearer (\S+)$/.exec(req.get("Authorization") || "")?.[1];
+  return token ? admin.auth().verifyIdToken(token, true).catch(() => null) : null;
+}
+
 function readVideoInfo(stderr) {
   const input = stderr.split("Output #0", 1)[0];
   const stream = input.match(/Video: (\w+)[^\r\n]*/);
@@ -44,7 +53,7 @@ async function preparePostVideo(input, output, { camera, extended }) {
   }
   const info = readVideoInfo(probe.stderr);
   if (info.seconds > (extended ? 600 : 15) + 0.1) throw new VideoError("The video exceeds your posting time limit.");
-  if (!camera && !extended && info.aspect < 0.99) throw new VideoError("Portrait feed uploads require the extended video tier.");
+  if (!camera && !extended && info.aspect > 1.01) throw new VideoError("Landscape feed uploads require the extended video tier.");
   const square = camera && Math.abs(info.aspect - 1) > 0.005;
   const copy = info.canCopy && !square;
   const filters = square
@@ -60,8 +69,7 @@ async function preparePostVideo(input, output, { camera, extended }) {
 const postVideoUpload = onRequest({ region: "us-central1", cors: true, timeoutSeconds: 120,
   memory: "1GiB", cpu: 2, concurrency: 1, maxInstances: 5 }, async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "POST required." });
-  const token = /^Bearer (\S+)$/.exec(req.get("Authorization") || "")?.[1];
-  const claims = token ? await admin.auth().verifyIdToken(token, true).catch(() => null) : null;
+  const claims = await verifyVideoAccount(req);
   if (!claims) return res.status(401).json({ error: "Sign in again to upload this video." });
   if (!Buffer.isBuffer(req.rawBody) || !req.rawBody.length || req.rawBody.length > MAX_BYTES) {
     return res.status(413).json({ error: "The fast upload limit is 24 MB." });
@@ -72,7 +80,7 @@ const postVideoUpload = onRequest({ region: "us-central1", cors: true, timeoutSe
     const input = path.join(dir, "input.mov"), output = path.join(dir, "output.mp4");
     await fs.writeFile(input, req.rawBody);
     const result = await preparePostVideo(input, output, {
-      camera: req.get("X-Cuevas-Video-Frame") === "square", extended: claims.uid === EXTENDED_ACCOUNT,
+      camera: req.get("X-Cuevas-Video-Frame") === "square", extended: hasExtendedVideoTier(claims.uid),
     });
     const bucket = admin.storage().bucket();
     const key = `post-videos/${crypto.randomUUID()}.mp4`, downloadToken = crypto.randomUUID();
@@ -91,4 +99,4 @@ const postVideoUpload = onRequest({ region: "us-central1", cors: true, timeoutSe
   }
 });
 
-module.exports = { postVideoUpload, preparePostVideo, readVideoInfo };
+module.exports = { postVideoUpload, preparePostVideo, readVideoInfo, hasExtendedVideoTier, verifyVideoAccount };

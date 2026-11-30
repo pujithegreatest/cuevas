@@ -25,7 +25,8 @@ import * as FileSystem from "expo-file-system/legacy";
 import { Image } from "expo-image";
 import { Video, ResizeMode } from "expo-av";
 import { composeInstagramStoryVideo, sharePngUriToInstagramStory } from "../utils/instagramStories";
-import { postVideoShareLayout, isPostVideo as isVideoUri, postVideoAspect, postVideoAspectHint } from "../utils/postVideoLayout";
+import { postVideoShareLayout, isLandscapePostVideo, isPostVideo as isVideoUri, postVideoAspect, postVideoAspectHint } from "../utils/postVideoLayout";
+import { landscapeVideoShareToken } from "../hooks/useVideoLimits";
 import ImageViewerModal from "./ImageViewerModal";
 import PostShareableCard from "./PostShareableCard";
 import PostAudioPlayer from "./PostAudioPlayer";
@@ -298,22 +299,25 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
 
   const handleShare = async () => {
     if (singleVideoUri) {
-      if (!videoFrame) {
+      if (!videoAspect) {
         Alert.alert("Video not ready", "Wait for the video preview to load before sharing it.");
         return;
       }
       setIsCapturing(true);
-      setExportVariant("videoOverlay");
-      setExportMounted(true);
       try {
+        const landscape = isLandscapePostVideo(videoAspect);
+        const token = landscape ? await landscapeVideoShareToken(userEmail) : undefined;
+        const standardFrame = landscape && !token;
+        const shareFrame = postVideoShareLayout(videoAspect, !!post.content, standardFrame).video;
+        setExportVariant(standardFrame ? "instagramVideoOverlay" : "videoOverlay");
+        setExportMounted(true);
         await waitForRef();
         await new Promise((resolve) => setTimeout(resolve, 600));
         const overlay = await viewShotRef.current?.capture?.();
         if (!overlay) throw new Error("Missing share card");
         setExportMounted(false);
         const base64 = await FileSystem.readAsStringAsync(overlay, { encoding: FileSystem.EncodingType.Base64 });
-        const shareFrame = postVideoShareLayout(videoAspect!, !!post.content, false).video;
-        const url = await composeInstagramStoryVideo(getRenderableMediaUri(singleVideoUri), base64, "[POST]", shareFrame);
+        const url = await composeInstagramStoryVideo(getRenderableMediaUri(singleVideoUri), base64, "[POST]", shareFrame, token);
         if (!url || !(await Sharing.isAvailableAsync())) throw new Error("Video sharing unavailable");
         const download = await FileSystem.downloadAsync(url, FileSystem.cacheDirectory + `cuevas-share-${Date.now()}.mp4`);
         if (download.status !== 200) throw new Error("Video download failed");

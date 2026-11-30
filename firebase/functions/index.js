@@ -18,7 +18,8 @@ admin.initializeApp();
 
 Object.assign(exports, require("./direct-messages"));
 Object.assign(exports, require("./community-push"));
-exports.postVideoUpload = require("./post-video-upload").postVideoUpload;
+const { postVideoUpload, hasExtendedVideoTier, verifyVideoAccount } = require("./post-video-upload");
+exports.postVideoUpload = postVideoUpload;
 
 setGlobalOptions({
   region: "us-central1",
@@ -1181,7 +1182,14 @@ exports.instagramStoryVideo = onRequest(
       if (!videoUrl) return json(res, 400, { success: false, error: "Missing videoUrl" });
       if (!overlayPngBase64) return json(res, 400, { success: false, error: "Missing overlayPngBase64" });
 
-      const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame: req.body?.videoFrame });
+      const videoFrame = body.videoFrame;
+      if (videoFrame?.canvas === "landscape") {
+        const account = await verifyVideoAccount(req);
+        if (!hasExtendedVideoTier(account?.uid)) {
+          return json(res, account ? 403 : 401, { success: false, error: "Landscape share cards require the extended video tier." });
+        }
+      }
+      const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame });
       return json(res, 200, { success: true, ...result });
     } catch (e) {
       console.error("[instagramStoryVideo]", e);

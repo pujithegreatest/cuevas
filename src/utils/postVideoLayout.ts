@@ -13,6 +13,10 @@ function validAspect(value: number): number | undefined {
   return Number.isFinite(value) && value >= 1 / 4 && value <= 4 ? value : undefined;
 }
 
+export function isLandscapePostVideo(aspect: number) {
+  return aspect > 1.01;
+}
+
 export function isPostVideo(uri: string | undefined): boolean {
   return !!uri && (/\.(mp4|mov|m4v|avi|webm)(?:[?#]|$)|[&#]kind=video(?:&|$)|[&#]mime=video(?:%2[fF]|\/)/i.test(uri)
     || uri.includes("video.wixstatic.com/video/"));
@@ -36,7 +40,7 @@ export type PostVideoShareFrame = { x: number; y: number; width: number; height:
 
 export function postVideoShareLayout(aspect: number, hasCaption: boolean, instagram = true) {
   const ratio = validAspect(aspect) ?? 1;
-  const canvas: PostVideoShareFrame["canvas"] = instagram ? undefined : ratio > 1.01 ? "landscape" : ratio >= 0.99 ? "square" : undefined;
+  const canvas: PostVideoShareFrame["canvas"] = instagram ? undefined : isLandscapePostVideo(ratio) ? "landscape" : ratio >= 0.99 ? "square" : undefined;
   const canvasW = canvas === "landscape" ? 1920 : 1080;
   const canvasH = canvas ? 1080 : 1920;
   const border = 8, header = hasCaption ? 192 : 132;

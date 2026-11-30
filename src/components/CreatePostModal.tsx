@@ -25,7 +25,7 @@ import { getObjectionableContentMessage } from "../utils/contentSafety";
 import PostPhotoEditorModal from "./PostPhotoEditorModal";
 import MissionShareCard from "./MissionShareCard";
 import { useVideoLimits } from "../hooks/useVideoLimits";
-import { isPostVideo, postVideoAspect } from "../utils/postVideoLayout";
+import { isLandscapePostVideo, isPostVideo, postVideoAspect } from "../utils/postVideoLayout";
 import type { PostVideoUpload } from "../utils/uploadPostVideo";
 
 interface CreatePostModalProps {
@@ -49,7 +49,7 @@ export default function CreatePostModal({
   const [editorIndex, setEditorIndex] = useState<number | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyLevel>("public");
   const [privacyFlash, setPrivacyFlash] = useState<string | null>(null);
-  const { postSeconds: POST_VIDEO_MAX_SECONDS, portraitPosts } = useVideoLimits(visible);
+  const { postSeconds: POST_VIDEO_MAX_SECONDS, landscapePosts } = useVideoLimits(visible);
   const [videos, setVideos] = useState<Record<string, Partial<PostVideoUpload>>>({});
   const PICKER_VIDEO_QUALITY = 0.78;
   const PICKER_IMAGE_QUALITY = 0.82;
@@ -380,8 +380,8 @@ export default function CreatePostModal({
         setErrorMsg(`Videos must be ${POST_VIDEO_MAX_SECONDS} seconds or less. Trim and try again.`);
         return;
       }
-      if (!details.camera && details.aspect < 0.99 && !portraitPosts) {
-        setErrorMsg("Portrait feed uploads require the extended video tier. Choose a landscape or square clip.");
+      if (!details.camera && isLandscapePostVideo(details.aspect) && !landscapePosts) {
+        setErrorMsg("Landscape feed uploads require the extended video tier. Choose a portrait or square clip.");
         return;
       }
       video = { ...details, camera: Boolean(details.camera), aspect: details.aspect, durationMs: details.durationMs };
@@ -416,7 +416,7 @@ export default function CreatePostModal({
       onClose();
     } catch (e) {
       console.error("Create post error", e);
-      setErrorMsg(video && e instanceof Error && /^(Could not (read|prepare|upload)|This video's|The video exceeds|Portrait feed|Sign in again)/.test(e.message)
+      setErrorMsg(video && e instanceof Error && /^(Could not (read|prepare|upload)|This video's|The video exceeds|Landscape feed|Sign in again)/.test(e.message)
         ? e.message : "Could not publish the post. Please try again.");
     } finally {
       setIsSubmitting(false);

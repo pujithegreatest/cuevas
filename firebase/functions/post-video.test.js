@@ -15,22 +15,22 @@ const ff = (...args) => execFileSync(ffmpeg, ["-v", "error", "-y", ...args], { m
 before(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "cuevas-video-test-")); });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-test("fast upload reuses a compatible landscape video and retains its 16:9 ratio", async () => {
+test("landscape uploads require the extended tier, preserving 16:9 with compatible codecs", async () => {
   const source = file("wide.mp4");
   ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=1", "-c:v", "libx264", source);
-  const result = await preparePostVideo(source, file("wide-out.mp4"), {});
+  await assert.rejects(preparePostVideo(source, file("wide-rejected.mp4"), {}), /Landscape feed uploads/);
+  const result = await preparePostVideo(source, file("wide-out.mp4"), { extended: true });
   assert.equal(result.aspect, 16 / 9);
   assert.equal(result.copy, true);
   const raw = ff("-i", file("wide-out.mp4"), "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-");
   assert.equal(raw.length, 640 * 360 * 3);
 });
 
-test("portrait post uses actual rotation, requires the tier, and camera output is square", async () => {
+test("standard accounts can upload rotated portrait video and camera recordings are square", async () => {
   const source = file("natural.mp4"), portrait = file("portrait.mp4"), square = file("square.mp4");
   ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=1", "-c:v", "libx264", source);
   ff("-i", source, "-c", "copy", "-metadata:s:v:0", "rotate=90", portrait);
-  await assert.rejects(preparePostVideo(portrait, file("rejected.mp4"), {}), /extended video tier/);
-  const accepted = await preparePostVideo(portrait, file("portrait-out.mp4"), { extended: true });
+  const accepted = await preparePostVideo(portrait, file("portrait-out.mp4"), {});
   assert.equal(accepted.aspect, 9 / 16);
   assert.equal(ff("-i", file("portrait-out.mp4"), "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-").length, 360 * 640 * 3);
   const captured = await preparePostVideo(portrait, square, { camera: true });

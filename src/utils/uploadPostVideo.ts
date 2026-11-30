@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { cuevasAccountToken } from "../services/directMessages";
-import { withPostVideoAspect } from "./postVideoLayout";
+import { isLandscapePostVideo, withPostVideoAspect } from "./postVideoLayout";
 
 export type PostVideoUpload = { aspect: number; durationMs: number; camera: boolean };
 const endpoint = "https://us-central1-ecothot-social-media.cloudfunctions.net/postVideoUpload";
@@ -10,9 +10,9 @@ const MAX_BYTES = 24 * 1024 * 1024;
 export async function tryUploadPostVideo(encoded: string, info: PostVideoUpload, email?: string) {
   const [uri, hash] = encoded.split("#", 2);
   const mime = new URLSearchParams(hash).get("mime") || "";
-  const portrait = !info.camera && info.aspect < 0.99;
+  const landscape = !info.camera && isLandscapePostVideo(info.aspect);
   const token = await cuevasAccountToken(email);
-  if (portrait && !token) throw new Error("Sign in again to upload portrait video.");
+  if (landscape && !token) throw new Error("Sign in again to upload landscape video.");
   if (!token || info.durationMs > 60000 || !/^video\/(mp4|quicktime|x-m4v)$/.test(mime)) return null;
 
   const headers = { Authorization: "Bearer " + token, "Content-Type": "application/octet-stream",
@@ -32,7 +32,7 @@ export async function tryUploadPostVideo(encoded: string, info: PostVideoUpload,
     });
   }
   console.info("[postVideoUpload]", { status: response.status, elapsedMs: Date.now() - started });
-  if (response.status === 413 || response.status === 404 || (!portrait && response.status === 401)) return null;
+  if (response.status === 413 || response.status === 404 || (!landscape && response.status === 401)) return null;
   const data = JSON.parse(response.body);
   if (response.status !== 200 || typeof data.url !== "string") {
     throw new Error(typeof data.error === "string" ? data.error : "Could not upload this video.");
