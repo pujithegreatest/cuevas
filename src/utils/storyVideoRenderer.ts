@@ -11,6 +11,7 @@ interface RenderStoryVideoInput {
   liveFilter?: StoryFilter | null;
   trimStartMs?: number;
   trimEndMs?: number;
+  usePublishedVideoFilter?: boolean;
 }
 
 interface RenderStoryVideoResult {
@@ -58,6 +59,7 @@ export async function renderStoryVideo({
   liveFilter,
   trimStartMs,
   trimEndMs,
+  usePublishedVideoFilter,
 }: RenderStoryVideoInput): Promise<RenderStoryVideoResult> {
   const extended = (trimEndMs ?? 0) - (trimStartMs ?? 0) > 15000;
   const token = extended ? await cuevasAccountToken(useAppStore.getState().userEmail) : undefined;
@@ -84,6 +86,7 @@ export async function renderStoryVideo({
       liveFilter: liveFilter || "none",
       trimStartMs,
       trimEndMs,
+      usePublishedVideoFilter,
     }),
   });
   const data = await response.json().catch(() => ({}));

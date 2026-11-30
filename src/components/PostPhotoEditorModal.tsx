@@ -23,6 +23,7 @@ import {
   DrawStroke,
 } from "../types/story";
 import StoryFilterCanvas from "./StoryFilterCanvas";
+import { useRefreshPhotoFilters } from "../state/photoFilterConfig";
 import DraggableStoryText from "./DraggableStoryText";
 import DrawingCanvas from "./DrawingCanvas";
 import DraggableSticker from "./DraggableSticker";
@@ -97,6 +98,7 @@ export default function PostPhotoEditorModal({
   onCancel,
   onConfirm,
 }: Props) {
+  useRefreshPhotoFilters(visible);
   const isDarkMode = useAppStore((s) => s.isDarkMode);
   const [filter, setFilter] = useState<StoryFilter>("none");
   const [overlays, setOverlays] = useState<StoryTextOverlay[]>([]);

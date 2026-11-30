@@ -12,6 +12,7 @@ const { onRequest } = require("firebase-functions/v2/https");
 const { setGlobalOptions } = require("firebase-functions/v2/options");
 const ffmpegPath = require("ffmpeg-static");
 const { stamp } = require("./dm-core");
+const { publishedPhotoFilters, publishedVideoFilters } = require("./photo-filter-config");
 
 admin.initializeApp();
 
@@ -188,7 +189,7 @@ function normalizeStoryFilter(filter) {
   return Object.prototype.hasOwnProperty.call(STORY_FILTER_TINTS, key) ? key : "none";
 }
 
-async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, maxDurationMs }) {
+async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, maxDurationMs, usePublishedVideoFilter }) {
   if (!ffmpegPath) throw new Error("ffmpeg binary not available");
   if (!/^https?:\/\//i.test(String(videoUrl || ""))) {
     throw new Error("videoUrl must be an http(s) URL");
@@ -210,7 +211,15 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
         ? Number(trimEndMs) - startMs
         : 15 * 1000;
     const durationMs = Math.max(500, Math.min(maxDurationMs, rawDurationMs));
-    const tint = STORY_FILTER_TINTS[normalizeStoryFilter(liveFilter)];
+    const filterId = normalizeStoryFilter(liveFilter);
+    let tint = STORY_FILTER_TINTS[filterId];
+    if (usePublishedVideoFilter && filterId !== "none") {
+      const setting = (await admin.database().ref(`appearance/videoFiltersV1/${filterId}`).get()).val();
+      const override = publishedVideoFilters({ [filterId]: setting })[filterId];
+      if (override) tint = override.tintOpacity > 0
+        ? { color: override.tintColor.slice(1), alpha: override.tintOpacity }
+        : null;
+    }
     const base =
       `[0:v]scale=${outputW}:${outputH}:force_original_aspect_ratio=decrease,` +
       `pad=${outputW}:${outputH}:(ow-iw)/2:(oh-ih)/2:color=black,` +
@@ -1193,6 +1202,7 @@ exports.renderStoryVideo = onRequest(
         trimStartMs: body.trimStartMs,
         trimEndMs: body.trimEndMs,
         maxDurationMs,
+        usePublishedVideoFilter: body.usePublishedVideoFilter === true,
       });
       return json(res, 200, { success: true, ...result });
     } catch (e) {
@@ -1201,6 +1211,24 @@ exports.renderStoryVideo = onRequest(
     }
   }
 );
+
+exports.photoFilterConfig = onRequest({ cors: true, maxInstances: 5 }, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (req.method !== "GET") return json(res, 405, { error: "Use GET" });
+  try {
+    const [photos, videos] = await Promise.all([
+      admin.database().ref("appearance/photoFiltersV1").get(),
+      admin.database().ref("appearance/videoFiltersV1").get(),
+    ]);
+    return json(res, 200, {
+      ...publishedPhotoFilters(photos.val()),
+      videoFilters: publishedVideoFilters(videos.val()),
+    });
+  } catch (error) {
+    console.error("Photo filter configuration unavailable", error.code || error.name);
+    return json(res, 503, { error: "Photo filter configuration unavailable" });
+  }
+});
 
 exports.walletPass = onRequest(
   {

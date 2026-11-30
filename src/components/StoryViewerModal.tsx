@@ -26,6 +26,7 @@ import { useAppStore } from "../state/appStore";
 import { useStoryStore, groupStoriesByAuthor } from "../state/storyStore";
 import { StoryTextOverlay } from "../types/story";
 import StoryFilterCanvas from "./StoryFilterCanvas";
+import { useRefreshPhotoFilters } from "../state/photoFilterConfig";
 import AnimatedStoryText from "./AnimatedStoryText";
 import { getSongById, resolveSongSourceUri } from "../utils/musicLibrary";
 import { displayUsername, normalizeHandle } from "../utils/handles";
@@ -79,6 +80,7 @@ export default function StoryViewerModal({
   initialGroupIndex,
   onClose,
 }: StoryViewerModalProps) {
+  useRefreshPhotoFilters(visible);
   const userEmail = useAppStore((s) => s.userEmail);
   const displayName = useAppStore((s) => s.displayName);
   const isDarkMode = useAppStore((s) => s.isDarkMode);

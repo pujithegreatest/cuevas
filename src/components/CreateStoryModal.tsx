@@ -36,6 +36,7 @@ import {
 import { PrivacyLevel } from "../types/feed";
 import { getPrivacyOption, nextPrivacy } from "../utils/privacy";
 import StoryFilterCanvas from "./StoryFilterCanvas";
+import { useRefreshPhotoFilters } from "../state/photoFilterConfig";
 import DraggableStoryText from "./DraggableStoryText";
 import StoryCameraModal from "./StoryCameraModal";
 import { useVideoLimits } from "../hooks/useVideoLimits";
@@ -236,6 +237,7 @@ export default function CreateStoryModal({
   const isDarkMode = useAppStore((s) => s.isDarkMode);
   const userEmail = useAppStore((s) => s.userEmail);
   const { storyMs: maxVideoMs } = useVideoLimits(visible);
+  useRefreshPhotoFilters(visible);
   const displayName = useAppStore((s) => s.displayName);
   const rewardsBalance = useAppStore((s) => s.rewardsBalance);
   const defaultPostPrivacy = useAppStore((s) => s.defaultPostPrivacy);
@@ -899,6 +901,7 @@ export default function CreateStoryModal({
           const rendered = await renderStoryVideo({
             localVideoUri: mediaUri,
             liveFilter: renderFilter,
+            usePublishedVideoFilter: !lockedLiveFilter || lockedLiveFilter === "none",
             trimStartMs: videoTrimStartMs,
             trimEndMs: videoTrimEndMs,
           });
@@ -1012,6 +1015,7 @@ export default function CreateStoryModal({
         const rendered = await renderStoryVideo({
           localVideoUri: mediaUri,
           liveFilter: renderFilter,
+          usePublishedVideoFilter: !lockedLiveFilter || lockedLiveFilter === "none",
           trimStartMs: videoTrimStartMs,
           trimEndMs: videoTrimEndMs,
         });

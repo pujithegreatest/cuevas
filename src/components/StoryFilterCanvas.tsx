@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -15,6 +15,8 @@ import Svg, {
 } from "react-native-svg";
 import StoryFilteredImage from "./StoryFilteredImage";
 import { StoryFilter } from "../types/story";
+import { usePhotoFilterConfig } from "../state/photoFilterConfig";
+import { photoFilterMatrix } from "../utils/photoFilterMatrix";
 
 interface StoryFilterCanvasProps {
   uri: string;
@@ -1722,8 +1724,16 @@ export default function StoryFilterCanvas({
   heatwaveAnimated = mediaType === "video" && videoShouldPlay,
   effectMode = "static",
 }: StoryFilterCanvasProps) {
-  const matrix = MATRICES[filter];
-  const videoTint = VIDEO_TINTS[filter];
+  const override = usePhotoFilterConfig((state) =>
+    mediaType === "image" && effectMode === "static" && filter !== "none" ? state.filters[filter] : undefined);
+  const matrix = useMemo(() => photoFilterMatrix(MATRICES[filter], override), [filter, override]);
+  const videoOverride = usePhotoFilterConfig((state) =>
+    mediaType === "video" && effectMode === "static" && filter !== "none" ? state.videoFilters[filter] : undefined);
+  const videoTint = videoOverride
+    ? videoOverride.tintOpacity > 0
+      ? `rgba(${parseInt(videoOverride.tintColor.slice(1, 3), 16)},${parseInt(videoOverride.tintColor.slice(3, 5), 16)},${parseInt(videoOverride.tintColor.slice(5, 7), 16)},${videoOverride.tintOpacity})`
+      : null
+    : VIDEO_TINTS[filter];
   const videoRef = useRef<Video | null>(null);
   const didSeekRef = useRef(false);
   const completedRef = useRef(false);
@@ -1820,6 +1830,10 @@ export default function StoryFilterCanvas({
           animated={heatwaveAnimated}
           showColorLayer={false}
         />
+      ) : override?.effectsOpacity === 0 ? null : override?.effectsOpacity !== undefined ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: override.effectsOpacity }]}>
+          <FilterEffects filter={filter} width={width} height={height} heatwaveAnimated={heatwaveAnimated} />
+        </View>
       ) : (
         <FilterEffects filter={filter} width={width} height={height} heatwaveAnimated={heatwaveAnimated} />
       )}
