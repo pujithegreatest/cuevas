@@ -1,5 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { StoryFilter } from "../types/story";
+import { useAppStore } from "../state/appStore";
+import { cuevasAccountToken } from "../services/directMessages";
 import { encodeUploadUri, uploadMediaFile } from "./uploadMedia";
 
 const BACKEND_URL = "https://us-central1-ecothot-social-media.cloudfunctions.net";
@@ -57,6 +59,9 @@ export async function renderStoryVideo({
   trimStartMs,
   trimEndMs,
 }: RenderStoryVideoInput): Promise<RenderStoryVideoResult> {
+  const extended = (trimEndMs ?? 0) - (trimStartMs ?? 0) > 15000;
+  const token = extended ? await cuevasAccountToken(useAppStore.getState().userEmail) : undefined;
+  if (extended && !token) throw new Error("Sign in again to render a longer story.");
   const fileName = getVideoFileName(localVideoUri);
   const sourceUrl = isRemoteUri(localVideoUri)
     ? localVideoUri
@@ -73,7 +78,7 @@ export async function renderStoryVideo({
 
   const response = await fetch(`${BACKEND_URL}/renderStoryVideo`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({
       videoUrl: sourceUrl,
       liveFilter: liveFilter || "none",

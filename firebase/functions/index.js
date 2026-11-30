@@ -11,6 +11,7 @@ const admin = require("firebase-admin");
 const { onRequest } = require("firebase-functions/v2/https");
 const { setGlobalOptions } = require("firebase-functions/v2/options");
 const ffmpegPath = require("ffmpeg-static");
+const { stamp } = require("./dm-core");
 
 admin.initializeApp();
 
@@ -187,7 +188,7 @@ function normalizeStoryFilter(filter) {
   return Object.prototype.hasOwnProperty.call(STORY_FILTER_TINTS, key) ? key : "none";
 }
 
-async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs }) {
+async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, maxDurationMs }) {
   if (!ffmpegPath) throw new Error("ffmpeg binary not available");
   if (!/^https?:\/\//i.test(String(videoUrl || ""))) {
     throw new Error("videoUrl must be an http(s) URL");
@@ -208,7 +209,7 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs }
       Number(trimEndMs) > startMs
         ? Number(trimEndMs) - startMs
         : 15 * 1000;
-    const durationMs = Math.max(500, Math.min(15 * 1000, rawDurationMs));
+    const durationMs = Math.max(500, Math.min(maxDurationMs, rawDurationMs));
     const tint = STORY_FILTER_TINTS[normalizeStoryFilter(liveFilter)];
     const base =
       `[0:v]scale=${outputW}:${outputH}:force_original_aspect_ratio=decrease,` +
@@ -1172,11 +1173,26 @@ exports.renderStoryVideo = onRequest(
       const videoUrl = String(body.videoUrl || "").trim();
       if (!videoUrl) return json(res, 400, { success: false, error: "Missing videoUrl" });
 
+      let maxDurationMs = 15000;
+      const requestedMs = Number(body.trimEndMs) - Math.max(0, Number(body.trimStartMs) || 0);
+      if (requestedMs > maxDurationMs) {
+        const token = /^Bearer (\S+)$/i.exec(String(req.headers.authorization || ""))?.[1];
+        const claims = token ? await admin.auth().verifyIdToken(token, true).catch(() => null) : null;
+        if (claims?.uid !== "b6fb6381-c26f-4ca8-92fd-b324d4f3d1cb") {
+          return json(res, 403, { success: false, error: "This account cannot render stories longer than 15 seconds." });
+        }
+        const account = (await admin.database().ref(`users/${claims.uid}`).get()).val();
+        if (!account || !claims.dmAccount || claims.dmAccount !== stamp(account)) {
+          return json(res, 403, { success: false, error: "Sign in again to render a longer story." });
+        }
+        maxDurationMs = 60000;
+      }
       const result = await renderStoryVideo({
         videoUrl,
         liveFilter: body.liveFilter,
         trimStartMs: body.trimStartMs,
         trimEndMs: body.trimEndMs,
+        maxDurationMs,
       });
       return json(res, 200, { success: true, ...result });
     } catch (e) {

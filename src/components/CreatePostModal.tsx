@@ -24,6 +24,7 @@ import { getPrivacyOption, nextPrivacy } from "../utils/privacy";
 import { getObjectionableContentMessage } from "../utils/contentSafety";
 import PostPhotoEditorModal from "./PostPhotoEditorModal";
 import MissionShareCard from "./MissionShareCard";
+import { useVideoLimits } from "../hooks/useVideoLimits";
 
 interface CreatePostModalProps {
   visible: boolean;
@@ -46,7 +47,8 @@ export default function CreatePostModal({
   const [editorIndex, setEditorIndex] = useState<number | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyLevel>("public");
   const [privacyFlash, setPrivacyFlash] = useState<string | null>(null);
-  const POST_VIDEO_MAX_SECONDS = 15;
+  const { postSeconds: POST_VIDEO_MAX_SECONDS } = useVideoLimits(visible);
+  const [videoLengths, setVideoLengths] = useState<Record<string, number>>({});
   const PICKER_VIDEO_QUALITY = 0.78;
   const PICKER_IMAGE_QUALITY = 0.82;
   const COMPRESSED_IMAGE_WIDTH = 1080;
@@ -165,7 +167,6 @@ export default function CreatePostModal({
     }
 
     const accepted: string[] = [];
-    let tooLong = false;
 
     for (const asset of assets) {
       let uri = asset.uri || "";
@@ -262,7 +263,7 @@ export default function CreatePostModal({
       );
     }
 
-    return { accepted, tooLong };
+    return accepted;
   };
 
   const handleContentChange = (text: string) => {
@@ -284,15 +285,14 @@ export default function CreatePostModal({
       // Using MediaTypeOptions for widest compatibility; warnings are cosmetic
       mediaTypes: ImagePicker.MediaTypeOptions.All,
       allowsMultipleSelection: false,
-      allowsEditing: true,
+      allowsEditing: POST_VIDEO_MAX_SECONDS === 15,
       quality: PICKER_VIDEO_QUALITY,
       selectionLimit: 1,
       videoMaxDuration: POST_VIDEO_MAX_SECONDS,
     });
 
     if (!result.canceled) {
-      const { accepted, tooLong } = await acceptPickedAssets(result.assets || []);
-      if (tooLong) setErrorMsg(`Videos must be ${POST_VIDEO_MAX_SECONDS} seconds or less. Trim and try again.`);
+      const accepted = await acceptPickedAssets(result.assets || []);
       if (accepted.length > 0) {
         // Single-media composer: replace any existing selection.
         setMedia([accepted[0]]);
@@ -348,8 +348,7 @@ export default function CreatePostModal({
     });
 
     if (!result.canceled) {
-      const { accepted, tooLong } = await acceptPickedAssets(result.assets || []);
-      if (tooLong) setErrorMsg(`Videos must be ${POST_VIDEO_MAX_SECONDS} seconds or less. Trim and try again.`);
+      const accepted = await acceptPickedAssets(result.assets || []);
       if (accepted.length > 0) {
         setMedia([accepted[0]]);
         setSelectedAudio(null);
@@ -368,6 +367,18 @@ export default function CreatePostModal({
   const handlePost = async () => {
     if (!hasPostBody) {
       return;
+    }
+    for (const encoded of media) {
+      const { kind, mime, uri } = parseMediaUri(encoded);
+      if (kind !== "video" && !mime?.startsWith("video/") && !/\.(mp4|mov|m4v|avi|webm)$/i.test(uri)) continue;
+      if (!videoLengths[encoded]) {
+        setErrorMsg("Could not read the video length yet. Wait for the preview or choose another file.");
+        return;
+      }
+      if (videoLengths[encoded] > POST_VIDEO_MAX_SECONDS * 1000) {
+        setErrorMsg(`Videos must be ${POST_VIDEO_MAX_SECONDS} seconds or less. Trim and try again.`);
+        return;
+      }
     }
 
     const safetyMessage = getObjectionableContentMessage(content);
@@ -399,6 +410,7 @@ export default function CreatePostModal({
       onClose();
     } catch (e) {
       console.error("Create post error", e);
+      setErrorMsg("Could not publish the post. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -736,6 +748,12 @@ export default function CreatePostModal({
                           resizeMode={ResizeMode.COVER}
                           isMuted
                           shouldPlay={false}
+                          onLoad={(status) => {
+                            if (status.isLoaded && status.durationMillis) {
+                              const duration = status.durationMillis;
+                              setVideoLengths((old) => ({ ...old, [encoded]: duration }));
+                            }
+                          }}
                         />
                       ) : (
                     <Image

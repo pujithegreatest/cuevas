@@ -38,6 +38,7 @@ import { getPrivacyOption, nextPrivacy } from "../utils/privacy";
 import StoryFilterCanvas from "./StoryFilterCanvas";
 import DraggableStoryText from "./DraggableStoryText";
 import StoryCameraModal from "./StoryCameraModal";
+import { useVideoLimits } from "../hooks/useVideoLimits";
 import StoryTrimModal from "./StoryTrimModal";
 import MusicPickerModal from "./MusicPickerModal";
 import DrawingCanvas from "./DrawingCanvas";
@@ -53,7 +54,6 @@ import {
 } from "../utils/storyVideoRenderer";
 import { Image as RNImage } from "react-native";
 
-const MAX_VIDEO_MS = 15000;
 const VIDEO_PREVIEW_STOP_MS = 650;
 
 interface CreateStoryModalProps {
@@ -235,6 +235,7 @@ export default function CreateStoryModal({
 
   const isDarkMode = useAppStore((s) => s.isDarkMode);
   const userEmail = useAppStore((s) => s.userEmail);
+  const { storyMs: maxVideoMs } = useVideoLimits(visible);
   const displayName = useAppStore((s) => s.displayName);
   const rewardsBalance = useAppStore((s) => s.rewardsBalance);
   const defaultPostPrivacy = useAppStore((s) => s.defaultPostPrivacy);
@@ -641,7 +642,7 @@ export default function CreateStoryModal({
       mediaTypes: ImagePicker.MediaTypeOptions.All,
       quality: 0.9,
       allowsMultipleSelection: false,
-      videoMaxDuration: 15,
+      videoMaxDuration: maxVideoMs / 1000,
     });
     if (!result.canceled && result.assets?.[0]) {
       await ingestAsset(result.assets[0]);
@@ -968,6 +969,10 @@ export default function CreateStoryModal({
 
   const handleShare = async () => {
     if (!mediaUri) return;
+    if (mediaType === "video" && videoDurationMs && videoDurationMs > maxVideoMs) {
+      setErrorMsg(`Trim this story to ${maxVideoMs / 1000} seconds or less.`);
+      return;
+    }
     setIsSaving(true);
     setErrorMsg(null);
     const cleanOverlays = overlays.filter((o) => o.text.trim().length > 0);
@@ -2301,6 +2306,7 @@ export default function CreateStoryModal({
 
             <StoryCameraModal
               visible={cameraVisible}
+              maxRecordMs={maxVideoMs}
               onClose={() => setCameraVisible(false)}
               onCapture={handleCameraCapture}
               onPickLibrary={handleCameraPickLibrary}
@@ -2316,7 +2322,7 @@ export default function CreateStoryModal({
                     : trimSourceFilterRef.current
                 }
                 initialDurationMs={trimSourceDurationMs}
-                maxClipMs={MAX_VIDEO_MS}
+                maxClipMs={maxVideoMs}
                 onCancel={handleTrimCancel}
                 onConfirm={handleTrimConfirm}
               />

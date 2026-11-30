@@ -33,6 +33,7 @@ import { StoryFilter } from "../types/story";
 
 interface StoryCameraModalProps {
   visible: boolean;
+  maxRecordMs: number;
   onClose: () => void;
   onCapture: (asset: {
     uri: string;
@@ -44,7 +45,6 @@ interface StoryCameraModalProps {
 }
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
-const MAX_RECORD_MS = 15000;
 const VIDEO_CAMERA_ARM_MS = 850;
 const RECORD_BTN_SIZE = 84;
 const RING_SIZE = 104;
@@ -89,6 +89,7 @@ const LIVE_FILTER_OPTIONS: {
 
 export default function StoryCameraModal({
   visible,
+  maxRecordMs,
   onClose,
   onCapture,
   onPickLibrary,
@@ -339,7 +340,7 @@ export default function StoryCameraModal({
       recordStartRef.current = Date.now();
       progress.value = 0;
       progress.value = withTiming(1, {
-        duration: MAX_RECORD_MS,
+        duration: maxRecordMs,
         easing: Easing.linear,
       });
       if (elapsedTimerRef.current) {
@@ -357,7 +358,7 @@ export default function StoryCameraModal({
         try {
           cameraRef.current?.stopRecording();
         } catch {}
-      }, MAX_RECORD_MS);
+      }, maxRecordMs);
     };
 
     const resetTimers = () => {
@@ -375,7 +376,7 @@ export default function StoryCameraModal({
       startTimers();
       try {
         const result = await cameraRef.current!.recordAsync({
-          maxDuration: Math.ceil(MAX_RECORD_MS / 1000),
+          maxDuration: Math.ceil(maxRecordMs / 1000),
         });
         return result;
       } catch (e) {
@@ -400,7 +401,7 @@ export default function StoryCameraModal({
       const video = await tryRecord(1);
       cleanupRecording();
       const finalMs = Math.min(
-        MAX_RECORD_MS,
+        maxRecordMs,
         Date.now() - recordStartRef.current
       );
       setIsRecording(false);
@@ -479,7 +480,7 @@ export default function StoryCameraModal({
   }));
 
   const renderTime = (ms: number) => {
-    const total = Math.min(ms, MAX_RECORD_MS);
+    const total = Math.min(ms, maxRecordMs);
     const sec = Math.floor(total / 1000);
     const tenths = Math.floor((total % 1000) / 100);
     return `${String(sec).padStart(2, "0")}.${tenths}`;
@@ -715,7 +716,7 @@ export default function StoryCameraModal({
                     fontSize: 14,
                   }}
                 >
-                  REC  {renderTime(elapsedMs)} / 15.0
+                  REC  {renderTime(elapsedMs)} / {renderTime(maxRecordMs)}
                 </Text>
               </View>
             ) : (
@@ -743,7 +744,7 @@ export default function StoryCameraModal({
                       ? "PHOTO • READY"
                       : "PHOTO • WARMING"
                     : canUsePrimary
-                      ? "VIDEO • 15s MAX"
+                      ? `VIDEO • ${maxRecordMs / 1000}s MAX`
                       : "VIDEO • WARMING"}
                 </Text>
               </View>

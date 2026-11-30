@@ -40,7 +40,8 @@ interface StoryViewerModalProps {
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 const DEFAULT_IMAGE_DURATION_MS = 5000;
-const MAX_VIDEO_DURATION_MS = 15000;
+const DEFAULT_VIDEO_DURATION_MS = 15000;
+const MAX_VIDEO_DURATION_MS = 60000;
 
 function StaticOverlayText({
   overlay,
@@ -135,14 +136,14 @@ export default function StoryViewerModal({
     if (safeStory.mediaType === "video") {
       const d = safeStory.videoDurationMs;
       const baseVideoMs =
-        d && d > 0 ? Math.min(d, MAX_VIDEO_DURATION_MS) : MAX_VIDEO_DURATION_MS;
+        d && d > 0 ? Math.min(d, MAX_VIDEO_DURATION_MS) : DEFAULT_VIDEO_DURATION_MS;
       if (musicLenMs > 0) {
-        return Math.min(MAX_VIDEO_DURATION_MS, Math.max(baseVideoMs, musicLenMs));
+        return Math.max(baseVideoMs, Math.min(DEFAULT_VIDEO_DURATION_MS, musicLenMs));
       }
       return baseVideoMs;
     }
     if (musicLenMs > 0) {
-      return Math.min(MAX_VIDEO_DURATION_MS, musicLenMs);
+      return Math.min(DEFAULT_VIDEO_DURATION_MS, musicLenMs);
     }
     return DEFAULT_IMAGE_DURATION_MS;
   }, [safeStory]);

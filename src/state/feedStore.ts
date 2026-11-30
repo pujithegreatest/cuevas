@@ -542,6 +542,9 @@ async function uploadOne(uri: string): Promise<string> {
     uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     headers: { "Content-Type": mime },
   });
+  if (uploadResult.status < 200 || uploadResult.status >= 300) {
+    throw new Error(`Media upload failed (HTTP ${uploadResult.status}). Please try again.`);
+  }
 
   // Some Wix upload endpoints return JSON that includes a file ID. Try to extract it.
   let uploadedFileId: string | undefined = initFileId;
@@ -668,6 +671,7 @@ export const useFeedStore = create<FeedState>()(
           }
         } catch (e) {
           console.error("createPostRemote error", e);
+          if (postData.images?.some((uri) => /[&#]kind=video(?:&|$)|\.(mp4|mov|m4v|avi|webm)(?:[?#]|$)/i.test(uri))) throw e;
           // Optional fallback: local insert to avoid UX break
         set((state) => ({
           posts: [
