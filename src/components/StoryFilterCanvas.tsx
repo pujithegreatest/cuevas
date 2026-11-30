@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -17,6 +17,13 @@ import StoryFilteredImage from "./StoryFilteredImage";
 import { StoryFilter } from "../types/story";
 import { usePhotoFilterConfig } from "../state/photoFilterConfig";
 import { photoFilterMatrix } from "../utils/photoFilterMatrix";
+import { storyHudFrame } from "../utils/storyCaptureFrame";
+import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
+import LiveCameraMotion from "./LiveCameraMotion";
+import type { MotionPreset } from "./LiveCameraMotion";
+
+type HudClock = { startedAtMs: number; capturedAtMs?: number };
+const HudClockContext = createContext<HudClock | undefined>(undefined);
 
 interface StoryFilterCanvasProps {
   uri: string;
@@ -34,6 +41,7 @@ interface StoryFilterCanvasProps {
   onVideoTrimComplete?: () => void;
   heatwaveAnimated?: boolean;
   effectMode?: "static" | "live";
+  captureFrame?: StoryCaptureFrame;
 }
 
 const HEATWAVE_ASSETS = {
@@ -396,8 +404,8 @@ function HeatwaveGrid({ width, height }: { width: number; height: number }) {
   return <>{lines}</>;
 }
 
-function formatHeatwaveClock() {
-  const now = new Date();
+function formatHeatwaveClock(time?: number) {
+  const now = time === undefined ? new Date() : new Date(time);
   const hh = String(now.getHours()).padStart(2, "0");
   const mm = String(now.getMinutes()).padStart(2, "0");
   const ss = String(now.getSeconds()).padStart(2, "0");
@@ -571,13 +579,8 @@ export function HeatwaveHud({
   bottomInset?: number;
   showColorLayer?: boolean;
 }) {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    if (!animated) return;
-    const id = setInterval(() => setTick((value) => value + 1), 550);
-    return () => clearInterval(id);
-  }, [animated]);
+  const clock = useContext(HudClockContext);
+  const tick = useHudTick(animated, 550);
 
   const telemetry = getHeatwaveTelemetry(tick, width, height);
   const focusX = telemetry.focusX;
@@ -590,7 +593,7 @@ export function HeatwaveHud({
 
   return (
     <>
-      <HeatwaveThermalMap width={width} height={height} tick={tick} animated={animated} />
+      <HeatwaveThermalMap width={width} height={height} tick={tick} animated={animated || clock?.capturedAtMs !== undefined} />
       <HeatwaveThermoGun width={width} height={height} centerX={centerX} centerY={centerY} tick={tick} />
       <HeatwaveGrid width={width} height={height} />
       <ScanlineOverlay width={width} height={height} />
@@ -634,7 +637,7 @@ export function HeatwaveHud({
               textShadowRadius: 6,
             }}
           >
-            {formatHeatwaveClock()}
+            {formatHeatwaveClock(clock?.capturedAtMs)}
           </Text>
           <Image
             source={HEATWAVE_ASSETS.batteryIcon}
@@ -773,13 +776,22 @@ export function HeatwaveHud({
 }
 
 function useHudTick(enabled = true, intervalMs = 500) {
+  const clock = useContext(HudClockContext);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!enabled) return;
-    const id = setInterval(() => setTick((value) => value + 1), intervalMs);
+    if (!enabled || clock?.capturedAtMs !== undefined) return;
+    if (clock) setTick(storyHudFrame(clock, intervalMs));
+    const id = setInterval(() => setTick((value) => clock ? storyHudFrame(clock, intervalMs) : value + 1), intervalMs);
     return () => clearInterval(id);
-  }, [enabled, intervalMs]);
-  return tick;
+  }, [enabled, intervalMs, clock]);
+  return clock?.capturedAtMs !== undefined ? storyHudFrame(clock, intervalMs) : tick;
+}
+
+const MOTION_PRESETS: ReadonlySet<StoryFilter> = new Set(["hologram", "glitch", "xray", "infrared", "thermal", "radioactive"]);
+
+function AnimatedCameraPreset({ preset, width, height }: { preset: MotionPreset; width: number; height: number }) {
+  const tick = useHudTick(true, 65);
+  return <LiveCameraMotion preset={preset} width={width} height={height} tick={tick} />;
 }
 
 function HudBadge({
@@ -901,70 +913,6 @@ function FaceRecognitionHud({
   );
 }
 
-function ThermalScannerHud({
-  width,
-  height,
-  accent = "#ff6a00",
-  infrared = false,
-}: {
-  width: number;
-  height: number;
-  accent?: string;
-  infrared?: boolean;
-}) {
-  const tick = useHudTick(true, 520);
-  const phase = tick * 0.34;
-  const blobs = [
-    { x: 0.26, y: 0.34, rx: 0.17, ry: 0.1, color: "#fff263" },
-    { x: 0.63, y: 0.28, rx: 0.2, ry: 0.12, color: infrared ? "#ff2d55" : "#ff5b00" },
-    { x: 0.49, y: 0.57, rx: 0.28, ry: 0.16, color: infrared ? "#7a00ff" : "#00c8ff" },
-  ];
-
-  return (
-    <>
-      <LinearGradient
-        colors={
-          infrared
-            ? ["rgba(20,0,48,0.3)", "rgba(255,45,85,0.18)", "rgba(255,180,0,0.12)"]
-            : ["rgba(0,38,88,0.22)", "rgba(255,91,0,0.18)", "rgba(255,242,99,0.14)"]
-        }
-        style={StyleSheet.absoluteFill}
-      />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Defs>
-          <SvgLinearGradient id="thermalSweep" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={accent} stopOpacity="0.0" />
-            <Stop offset="0.5" stopColor={accent} stopOpacity="0.62" />
-            <Stop offset="1" stopColor={accent} stopOpacity="0.0" />
-          </SvgLinearGradient>
-        </Defs>
-        {blobs.map((blob, index) => (
-          <Path
-            key={`thermal-blob-${index}`}
-            d={`M ${width * (blob.x - blob.rx)} ${height * blob.y}
-              C ${width * (blob.x - blob.rx * 0.7)} ${height * (blob.y - blob.ry - Math.sin(phase + index) * 0.018)},
-                ${width * (blob.x + blob.rx * 0.7)} ${height * (blob.y - blob.ry + Math.cos(phase + index) * 0.014)},
-                ${width * (blob.x + blob.rx)} ${height * blob.y}
-              C ${width * (blob.x + blob.rx * 0.7)} ${height * (blob.y + blob.ry)},
-                ${width * (blob.x - blob.rx * 0.8)} ${height * (blob.y + blob.ry * 0.8)},
-                ${width * (blob.x - blob.rx)} ${height * blob.y} Z`}
-            fill={blob.color}
-            opacity={index === 0 ? 0.25 : 0.2}
-          />
-        ))}
-        <Rect x="0" y={height * (0.22 + ((tick % 16) / 16) * 0.48)} width={width} height="18" fill="url(#thermalSweep)" opacity="0.22" />
-        <Rect x={width * 0.08} y={height * 0.18} width={width * 0.84} height={height * 0.46} rx={18} stroke={accent} strokeWidth={1.4} strokeOpacity={0.46} fill="none" />
-        <Line x1={width * 0.08} y1={height * 0.41} x2={width * 0.92} y2={height * 0.41} stroke="#e9ffff" strokeWidth={1} strokeOpacity={0.24} />
-        <Line x1={width * 0.5} y1={height * 0.18} x2={width * 0.5} y2={height * 0.64} stroke="#e9ffff" strokeWidth={1} strokeOpacity={0.24} />
-        <SvgText x={width * 0.1} y={height * 0.17} fill={accent} fontSize="10" fontWeight="900">
-          {infrared ? "IR SIGNATURE MAP" : "THERMAL FIELD"}
-        </SvgText>
-      </Svg>
-      <HudBadge label={infrared ? "IR LOCK" : "HEAT INDEX"} value={`${91 + (tick % 7)}.${tick % 10}F`} accent={accent} style={{ left: width * 0.07, top: height * 0.66 }} />
-    </>
-  );
-}
-
 function NeonCircuitHud({ width, height }: { width: number; height: number }) {
   const tick = useHudTick(true, 360);
   const accent = "#00f5ff";
@@ -1077,37 +1025,6 @@ function SynthLawHud({ width, height }: { width: number; height: number }) {
   );
 }
 
-function XraySkeletonHud({ width, height }: { width: number; height: number }) {
-  const accent = "#cfefff";
-  return (
-    <>
-      <LinearGradient
-        colors={["rgba(0,255,255,0.12)", "rgba(255,255,255,0.08)", "rgba(0,28,60,0.22)"]}
-        style={StyleSheet.absoluteFill}
-      />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Circle cx={width * 0.5} cy={height * 0.28} r={width * 0.11} stroke={accent} strokeWidth={2} strokeOpacity={0.55} fill="rgba(255,255,255,0.04)" />
-        <Line x1={width * 0.5} y1={height * 0.39} x2={width * 0.5} y2={height * 0.62} stroke={accent} strokeWidth={2} strokeOpacity={0.45} />
-        {Array.from({ length: 6 }).map((_, index) => {
-          const y = height * (0.42 + index * 0.032);
-          return (
-            <Path
-              key={`xray-rib-${index}`}
-              d={`M ${width * 0.5} ${y} C ${width * 0.39} ${y - 10}, ${width * 0.33} ${y + 8}, ${width * 0.28} ${y + 18} M ${width * 0.5} ${y} C ${width * 0.61} ${y - 10}, ${width * 0.67} ${y + 8}, ${width * 0.72} ${y + 18}`}
-              stroke={accent}
-              strokeWidth={1.5}
-              strokeOpacity={0.38}
-              fill="none"
-            />
-          );
-        })}
-        <Rect x={width * 0.22} y={height * 0.18} width={width * 0.56} height={height * 0.5} rx={20} stroke="#00eaff" strokeWidth={1.4} strokeOpacity={0.38} fill="none" />
-      </Svg>
-      <HudBadge label="X-RAY" value="STRUCTURE MAP" accent="#cfefff" style={{ left: width * 0.07, top: height * 0.67 }} />
-    </>
-  );
-}
-
 function MatrixIdentityHud({ width, height }: { width: number; height: number }) {
   const tick = useHudTick(true, 360);
   const accent = "#58ff39";
@@ -1168,34 +1085,6 @@ function ScannerGateHud({ width, height }: { width: number; height: number }) {
   );
 }
 
-function GlitchArHud({ width, height }: { width: number; height: number }) {
-  const tick = useHudTick(true, 250);
-  const bands = [
-    { y: 0.22, h: 0.035, c: "rgba(255,0,64,0.24)", dx: -10 },
-    { y: 0.39, h: 0.022, c: "rgba(0,220,255,0.24)", dx: 8 },
-    { y: 0.57, h: 0.03, c: "rgba(255,255,255,0.18)", dx: -5 },
-  ];
-  return (
-    <>
-      {bands.map((band, index) => (
-        <View
-          key={`glitch-band-${index}`}
-          style={{
-            position: "absolute",
-            left: band.dx + Math.sin(tick + index) * 6,
-            right: -band.dx,
-            top: height * band.y,
-            height: height * band.h,
-            backgroundColor: band.c,
-          }}
-          pointerEvents="none"
-        />
-      ))}
-      <FaceRecognitionHud width={width} height={height} accent="#ff3bd4" label="SIGNAL TEAR" value="TRACK LOST" />
-    </>
-  );
-}
-
 function LidarDepthHud({ width, height }: { width: number; height: number }) {
   const tick = useHudTick(true, 440);
   const accent = "#dbeafe";
@@ -1235,47 +1124,6 @@ function LidarDepthHud({ width, height }: { width: number; height: number }) {
         ))}
       </Svg>
       <HudBadge label="CHROME LIDAR" value="DEPTH MAPPED" accent="#dbeafe" style={{ left: width * 0.07, top: height * 0.65 }} />
-    </>
-  );
-}
-
-function RadSensorHud({ width, height }: { width: number; height: number }) {
-  const tick = useHudTick(true, 420);
-  const accent = "#b6ff00";
-  const cx = width * 0.5;
-  const cy = height * 0.4;
-  return (
-    <>
-      <LinearGradient colors={["rgba(182,255,0,0.15)", "rgba(0,40,0,0.24)"]} style={StyleSheet.absoluteFill} />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-        {[0.12, 0.2, 0.29].map((radius, index) => (
-          <Circle
-            key={`rad-ring-${index}`}
-            cx={cx}
-            cy={cy}
-            r={width * radius + (tick % 3) * 2}
-            stroke={accent}
-            strokeWidth={2}
-            strokeOpacity={0.5 - index * 0.11}
-            fill="none"
-          />
-        ))}
-        {Array.from({ length: 3 }).map((_, index) => {
-          const angle = -90 + index * 120;
-          const x = cx + Math.cos((angle * Math.PI) / 180) * width * 0.17;
-          const y = cy + Math.sin((angle * Math.PI) / 180) * width * 0.17;
-          return (
-            <Path
-              key={`rad-blade-${index}`}
-              d={`M ${cx} ${cy} L ${x - 18} ${y + 32} L ${x + 18} ${y + 32} Z`}
-              fill={accent}
-              opacity={0.18}
-            />
-          );
-        })}
-        <Line x1={width * 0.16} y1={height * 0.62} x2={width * 0.84} y2={height * 0.62} stroke={accent} strokeWidth={1.5} strokeOpacity={0.44} />
-      </Svg>
-      <HudBadge label="RAD SENSOR" value={`ION ${82 + (tick % 11)}%`} accent={accent} style={{ right: width * 0.07, top: height * 0.64 }} />
     </>
   );
 }
@@ -1583,21 +1431,18 @@ function LiveFilterEffects({
   height: number;
   heatwaveAnimated?: boolean;
 }) {
+  if (MOTION_PRESETS.has(filter)) {
+    return <AnimatedCameraPreset preset={filter as MotionPreset} width={width} height={height} />;
+  }
   switch (filter) {
     case "heatwave":
       return <HeatwaveHud width={width} height={height} animated={heatwaveAnimated} />;
-    case "hologram":
-      return <FaceRecognitionHud width={width} height={height} accent="#00eaff" label="HOLO FACE ID" value="MESH STABLE" />;
     case "vaporwave":
       return <SynthLawHud width={width} height={height} />;
-    case "infrared":
-      return <ThermalScannerHud width={width} height={height} accent="#ff2d55" infrared />;
     case "matrix":
       return <MatrixIdentityHud width={width} height={height} />;
     case "void":
       return <VoidPortalHud width={width} height={height} />;
-    case "glitch":
-      return <GlitchArHud width={width} height={height} />;
     case "noir":
       return (
         <LinearGradient
@@ -1640,18 +1485,12 @@ function LiveFilterEffects({
       );
     case "neon":
       return <NeonCircuitHud width={width} height={height} />;
-    case "xray":
-      return <XraySkeletonHud width={width} height={height} />;
-    case "thermal":
-      return <ThermalScannerHud width={width} height={height} accent="#ff6a00" />;
     case "predator":
       return <FaceRecognitionHud width={width} height={height} accent="#ff4d26" label="SUBJECT TRACK" value="LOCKED" />;
     case "scanner":
       return <ScannerGateHud width={width} height={height} />;
     case "chrome":
       return <LidarDepthHud width={width} height={height} />;
-    case "radioactive":
-      return <RadSensorHud width={width} height={height} />;
     default:
       return null;
   }
@@ -1707,6 +1546,24 @@ export function LiveFilterHud({
   );
 }
 
+export function LivePhotoEffect({ filter, width, height, clock }: {
+  filter: StoryFilter; width: number; height: number; clock: HudClock;
+}) {
+  if (filter === "none" || width <= 0 || height <= 0) return null;
+  const scale = width / 360;
+  return (
+    <HudClockContext.Provider value={clock}>
+      <View pointerEvents="none" style={{
+        position: "absolute", width: 360, height: 640,
+        left: (width - 360) / 2, top: (height - 640) / 2,
+        transform: [{ scale }],
+      }}>
+        <LiveFilterHud filter={filter} width={360} height={640} topInset={48} bottomInset={76} showColorLayer />
+      </View>
+    </HudClockContext.Provider>
+  );
+}
+
 export default function StoryFilterCanvas({
   uri,
   filter,
@@ -1723,6 +1580,7 @@ export default function StoryFilterCanvas({
   onVideoTrimComplete,
   heatwaveAnimated = mediaType === "video" && videoShouldPlay,
   effectMode = "static",
+  captureFrame,
 }: StoryFilterCanvasProps) {
   const override = usePhotoFilterConfig((state) =>
     mediaType === "image" && effectMode === "static" && filter !== "none" ? state.filters[filter] : undefined);
@@ -1818,6 +1676,14 @@ export default function StoryFilterCanvas({
     );
   }
 
+  if (captureFrame && (effectMode === "live" || filter === "none")) {
+    return (
+      <View style={{ width, height, overflow: "hidden", backgroundColor: "#000" }}>
+        <Image source={{ uri }} style={{ width, height }} contentFit="cover" />
+        {effectMode === "live" && <LivePhotoEffect filter={filter} width={width} height={height} clock={captureFrame} />}
+      </View>
+    );
+  }
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: "#000" }}>
       <StoryFilteredImage uri={uri} width={width} height={height} contentFit={contentFit} matrix={matrix} />

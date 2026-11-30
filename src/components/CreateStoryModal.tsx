@@ -36,6 +36,8 @@ import {
 import { PrivacyLevel } from "../types/feed";
 import { getPrivacyOption, nextPrivacy } from "../utils/privacy";
 import StoryFilterCanvas from "./StoryFilterCanvas";
+import { portraitStorySize } from "../utils/storyCaptureFrame";
+import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
 import { useRefreshPhotoFilters } from "../state/photoFilterConfig";
 import DraggableStoryText from "./DraggableStoryText";
 import StoryCameraModal from "./StoryCameraModal";
@@ -186,6 +188,7 @@ export default function CreateStoryModal({
   const [lockedLiveFilter, setLockedLiveFilter] = useState<StoryFilter | null>(
     null
   );
+  const [captureFrame, setCaptureFrame] = useState<StoryCaptureFrame>();
   const [overlays, setOverlays] = useState<StoryTextOverlay[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -244,8 +247,9 @@ export default function CreateStoryModal({
   const addStory = useStoryStore((s) => s.addStory);
   const storyAuthor = displayUsername(displayName, userEmail, "anonymous");
 
-  const canvasW = SCREEN_W - 32;
-  const canvasH = Math.min(SCREEN_H * 0.6, canvasW * (16 / 9));
+  const cameraPhotoSize = portraitStorySize(SCREEN_W - 32, SCREEN_H * 0.6);
+  const canvasW = captureFrame ? cameraPhotoSize.width : SCREEN_W - 32;
+  const canvasH = captureFrame ? cameraPhotoSize.height : Math.min(SCREEN_H * 0.6, canvasW * (16 / 9));
   const hasLockedLiveFilter = lockedLiveFilter !== null;
 
   const applyStaticFilter = (nextFilter: StoryFilter) => {
@@ -270,6 +274,7 @@ export default function CreateStoryModal({
       setVideoTrimEndMs(undefined);
       setFilter("none");
       setLockedLiveFilter(null);
+      setCaptureFrame(undefined);
       setOverlays([]);
       setSelectedId(null);
       setEditingId(null);
@@ -611,6 +616,7 @@ export default function CreateStoryModal({
     setVideoTrimEndMs(undefined);
     setFilter("none");
     setLockedLiveFilter(null);
+    setCaptureFrame(undefined);
     setOverlays([]);
     setSelectedId(null);
   };
@@ -629,6 +635,7 @@ export default function CreateStoryModal({
       asset.type === "video" || /\.(mp4|mov|m4v|webm|avi)$/i.test(asset.uri);
     trimSourceFilterRef.current = "none";
     setLockedLiveFilter(null);
+    setCaptureFrame(undefined);
     if (isVideo) {
       startVideoTrim(asset.uri, asset.duration || undefined);
     } else {
@@ -687,14 +694,17 @@ export default function CreateStoryModal({
     type: "image" | "video";
     durationMs?: number;
     liveFilter?: StoryFilter;
+    captureFrame?: StoryCaptureFrame;
   }) => {
     setCameraVisible(false);
     const capturedLiveFilter = asset.liveFilter || null;
     trimSourceFilterRef.current = capturedLiveFilter || "none";
     if (asset.type === "video") {
+      setCaptureFrame(undefined);
       startVideoTrim(asset.uri, asset.durationMs);
     } else {
       await ingestImage(asset.uri);
+      setCaptureFrame(asset.captureFrame);
       setLockedLiveFilter(capturedLiveFilter);
       setFilter(capturedLiveFilter || "none");
     }
@@ -1052,6 +1062,7 @@ export default function CreateStoryModal({
         thumbnailUri,
         filter: storyFilter,
         liveFilter: storyLiveFilter,
+        captureFrame: mediaType === "image" ? captureFrame : undefined,
         textOverlays: cleanOverlays.length > 0 ? cleanOverlays : undefined,
         music: music ?? undefined,
         voiceover: voiceover ?? undefined,
@@ -1261,6 +1272,7 @@ export default function CreateStoryModal({
                       videoStartMs={videoTrimStartMs}
                       videoEndMs={videoTrimEndMs}
                       effectMode={lockedLiveFilter ? "live" : "static"}
+                      captureFrame={captureFrame}
                       onVideoLoad={(d) => {
                         if (!videoDurationMs) setVideoDurationMs(d);
                       }}

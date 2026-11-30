@@ -26,6 +26,7 @@ import { useAppStore } from "../state/appStore";
 import { useStoryStore, groupStoriesByAuthor } from "../state/storyStore";
 import { StoryTextOverlay } from "../types/story";
 import StoryFilterCanvas from "./StoryFilterCanvas";
+import { portraitStorySize } from "../utils/storyCaptureFrame";
 import { useRefreshPhotoFilters } from "../state/photoFilterConfig";
 import AnimatedStoryText from "./AnimatedStoryText";
 import { getSongById, resolveSongSourceUri } from "../utils/musicLibrary";
@@ -121,6 +122,8 @@ export default function StoryViewerModal({
   const safeGroup = groups[groupIndex];
   const safeStory = safeGroup?.stories[storyIndex];
   const isVideo = safeStory?.mediaType === "video";
+  const cameraPhoto = safeStory?.captureFrame && !isVideo;
+  const frame = cameraPhoto ? portraitStorySize(SCREEN_W, SCREEN_H) : { width: SCREEN_W, height: SCREEN_H };
   const storyMusic = safeStory?.music || null;
   const musicSong = storyMusic ? getSongById(storyMusic.id) : null;
   const storyVoiceover = safeStory?.voiceover || null;
@@ -651,19 +654,19 @@ export default function StoryViewerModal({
           collapsable={false}
           style={{
             position: "absolute",
-            top: 0,
-            left: 0,
-            width: SCREEN_W,
-            height: SCREEN_H,
+            top: (SCREEN_H - frame.height) / 2,
+            left: (SCREEN_W - frame.width) / 2,
+            width: frame.width,
+            height: frame.height,
             backgroundColor: "#000",
           }}
         >
           <StoryFilterCanvas
             uri={safeStory.imageUri}
             filter={safeStory.filter || "none"}
-            width={SCREEN_W}
-            height={SCREEN_H}
-            contentFit="contain"
+            width={frame.width}
+            height={frame.height}
+            contentFit={cameraPhoto ? "cover" : "contain"}
             mediaType={safeStory.mediaType || "image"}
             videoShouldPlay={isVideo && visible}
             videoLooping
@@ -671,14 +674,15 @@ export default function StoryViewerModal({
             videoStartMs={safeStory.videoTrimStartMs}
             videoEndMs={safeStory.videoTrimEndMs}
             effectMode={safeStory.liveFilter ? "live" : "static"}
+            captureFrame={safeStory.captureFrame}
           />
 
           {(safeStory.textOverlays || []).map((o) => (
             <StaticOverlayText
               key={o.id}
               overlay={o}
-              canvasWidth={SCREEN_W}
-              canvasHeight={SCREEN_H}
+              canvasWidth={frame.width}
+              canvasHeight={frame.height}
             />
           ))}
         </View>

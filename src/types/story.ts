@@ -1,3 +1,5 @@
+import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
+
 export type StoryFilter =
   | "none"
   | "heatwave"
@@ -98,6 +100,7 @@ export interface Story {
   thumbnailUri?: string;
   filter?: StoryFilter;
   liveFilter?: StoryFilter;
+  captureFrame?: StoryCaptureFrame;
   textOverlays?: StoryTextOverlay[];
   music?: StoryMusic;
   voiceover?: StoryVoiceover;

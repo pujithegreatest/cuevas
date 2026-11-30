@@ -4,7 +4,7 @@ import {
   Text,
   Pressable,
   Modal,
-  Dimensions,
+  useWindowDimensions,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -28,7 +28,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "./Ionicons";
-import { LiveFilterHud } from "./StoryFilterCanvas";
+import { LiveFilterHud, LivePhotoEffect } from "./StoryFilterCanvas";
+import { portraitStorySize } from "../utils/storyCaptureFrame";
+import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
 import { StoryFilter } from "../types/story";
 
 interface StoryCameraModalProps {
@@ -40,11 +42,11 @@ interface StoryCameraModalProps {
     type: "image" | "video";
     durationMs?: number;
     liveFilter?: StoryFilter;
+    captureFrame?: StoryCaptureFrame;
   }) => void;
   onPickLibrary?: () => void;
 }
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 const VIDEO_CAMERA_ARM_MS = 850;
 const RECORD_BTN_SIZE = 84;
 const RING_SIZE = 104;
@@ -101,6 +103,10 @@ export default function StoryCameraModal({
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [liveFilter, setLiveFilter] = useState<LiveFilter>("none");
+  const [photoClock, setPhotoClock] = useState(() => ({ startedAtMs: Date.now() }));
+  const [shutterFrame, setShutterFrame] = useState<StoryCaptureFrame>();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const photoFrame = portraitStorySize(screenWidth, screenHeight);
   const [cameraReady, setCameraReady] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
@@ -284,15 +290,18 @@ export default function StoryCameraModal({
         setErrorMsg("Camera is warming up. Try again.");
         return;
       }
+      const captureFrame = { ...photoClock, capturedAtMs: Date.now() };
+      setShutterFrame(captureFrame);
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.85,
-        skipProcessing: true,
+        skipProcessing: false,
         shutterSound: false,
       });
       if (photo?.uri) {
         onCapture({
           uri: photo.uri,
           type: "image",
+          captureFrame,
           liveFilter: liveFilter === "none" ? undefined : liveFilter,
         });
       }
@@ -300,6 +309,7 @@ export default function StoryCameraModal({
       setErrorMsg("Failed to take photo.");
     } finally {
       isFinalCaptureInFlightRef.current = false;
+      setShutterFrame(undefined);
     }
   };
 
@@ -515,6 +525,10 @@ export default function StoryCameraModal({
     >
       <StatusBar hidden />
       <View style={{ flex: 1, backgroundColor: "#000" }}>
+        <View style={mode === "picture" ? {
+          position: "absolute", alignSelf: "center", top: (screenHeight - photoFrame.height) / 2,
+          width: photoFrame.width, height: photoFrame.height, overflow: "hidden",
+        } : StyleSheet.absoluteFill}>
         {permission?.granted ? (
           <CameraView
             key={`story-camera-${facing}-${cameraMode}`}
@@ -523,6 +537,7 @@ export default function StoryCameraModal({
             facing={facing}
             mirror={shouldMirrorFrontCamera}
             mode={cameraMode}
+            ratio={cameraMode === "picture" ? "16:9" : undefined}
             videoQuality="720p"
             onCameraReady={() => handleCameraReady(cameraMode)}
           />
@@ -563,18 +578,21 @@ export default function StoryCameraModal({
           </View>
         )}
 
-        {liveFilter !== "none" && (
+        {permission?.granted && liveFilter !== "none" && (mode === "picture" ? (
+          <LivePhotoEffect filter={liveFilter} width={photoFrame.width} height={photoFrame.height} clock={shutterFrame ?? photoClock} />
+        ) : (
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <LiveFilterHud
               filter={liveFilter}
-              width={SCREEN_W}
-              height={SCREEN_H}
+              width={screenWidth}
+              height={screenHeight}
               topInset={96}
               bottomInset={250}
               showColorLayer
             />
           </View>
-        )}
+        ))}
+        </View>
 
         {/* Scifi corner brackets HUD */}
         <View
@@ -885,11 +903,10 @@ export default function StoryCameraModal({
                 return (
                   <Pressable
                     key={item.id}
-                    onPress={() =>
-                      setLiveFilter((current) =>
-                        current === item.id ? "none" : item.id
-                      )
-                    }
+                    onPress={() => {
+                      setPhotoClock({ startedAtMs: Date.now() });
+                      setLiveFilter((current) => current === item.id ? "none" : item.id);
+                    }}
                     style={({ pressed }) => ({
                       width: 82,
                       height: 64,
