@@ -15,8 +15,8 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
-ios/
-android/
+/ios/
+/android/
 
 # Metro/debug
 .metro-health-check*
@@ -40,7 +40,10 @@ firebase/**/*service-account*.json
 firebase/**/*wallet-signer*.json
 
 # Firebase Functions are deployed separately and are not needed in mobile EAS archives.
-firebase/
+/firebase/*
+!/firebase/functions/
+/firebase/functions/*
+!/firebase/functions/story-art/
 
 # macOS
 .DS_Store

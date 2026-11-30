@@ -6,6 +6,7 @@ import { useAppStore } from "../state/appStore";
 import { useStoryStore, groupStoriesByAuthor } from "../state/storyStore";
 import { Story, StoryGroup } from "../types/story";
 import StoryFilterCanvas from "./StoryFilterCanvas";
+import { Image } from "expo-image";
 import { displayUsername, normalizeHandle } from "../utils/handles";
 
 interface StoriesRowProps {
@@ -71,7 +72,7 @@ function StoryThumb({
         borderRadius: size / 2,
       }}
     >
-      <StoryFilterCanvas
+      {story.composedPhoto ? <Image source={{uri:thumbUri}} style={{width:size,height:size}} contentFit="cover" /> : <StoryFilterCanvas
         uri={thumbUri}
         filter={story.filter || "none"}
         width={size}
@@ -81,7 +82,8 @@ function StoryThumb({
         videoShouldPlay={false}
         videoMuted
         effectMode={story.liveFilter ? "live" : "static"}
-      />
+        captureFrame={story.captureFrame}
+      />}
       {isVideo && (
         <View
           style={{

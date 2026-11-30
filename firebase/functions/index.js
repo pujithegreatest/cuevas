@@ -189,7 +189,7 @@ function normalizeStoryFilter(filter) {
   return Object.prototype.hasOwnProperty.call(STORY_FILTER_TINTS, key) ? key : "none";
 }
 
-async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, maxDurationMs, usePublishedVideoFilter }) {
+async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, maxDurationMs, usePublishedVideoFilter, artVersion, videoAppearance }) {
   if (!ffmpegPath) throw new Error("ffmpeg binary not available");
   if (!/^https?:\/\//i.test(String(videoUrl || ""))) {
     throw new Error("videoUrl must be an http(s) URL");
@@ -213,7 +213,12 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
     const durationMs = Math.max(500, Math.min(maxDurationMs, rawDurationMs));
     const filterId = normalizeStoryFilter(liveFilter);
     let tint = STORY_FILTER_TINTS[filterId];
-    if (usePublishedVideoFilter && filterId !== "none") {
+    const withArt = artVersion === 1 && filterId !== "none";
+    if (withArt) {
+      // The reviewed Hologram recipe differs from the legacy encoder default.
+      if (filterId === "hologram") tint = {color:"00E6D0",alpha:0.35};
+      if (usePublishedVideoFilter) tint = require("./story-video-art").recipeTint(tint, videoAppearance);
+    } else if (usePublishedVideoFilter && filterId !== "none") {
       const setting = (await admin.database().ref(`appearance/videoFiltersV1/${filterId}`).get()).val();
       const override = publishedVideoFilters({ [filterId]: setting })[filterId];
       if (override) tint = override.tintOpacity > 0
@@ -232,11 +237,14 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
 
     const args = ["-y"];
     if (startMs > 0) args.push("-ss", toSeconds(startMs));
+    const art = withArt ? require("./story-video-art").artRecipe(filterId, !usePublishedVideoFilter, startMs, tint) : null;
+    args.push("-i", inputVideoPath);
+    if (art) args.push("-framerate", "30", "-i", art.asset);
     args.push(
-      "-i",
-      inputVideoPath,
       "-filter_complex",
-      filter,
+      art ? art.graph : artVersion === 1 && filterId === "none"
+        ? "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p[outv]"
+        : filter,
       "-map",
       "[outv]",
       "-map",
@@ -285,7 +293,7 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
     });
     const encodedPath = encodeURIComponent(objectPath);
     const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodedPath}?alt=media&token=${downloadToken}`;
-    return { url, storagePath: objectPath, durationMs };
+    return { url, storagePath: objectPath, durationMs, ...(artVersion === 1 ? { artVersion: 1 } : {}) };
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -1203,6 +1211,8 @@ exports.renderStoryVideo = onRequest(
         trimEndMs: body.trimEndMs,
         maxDurationMs,
         usePublishedVideoFilter: body.usePublishedVideoFilter === true,
+        artVersion: body.artVersion,
+        videoAppearance: body.videoAppearance,
       });
       return json(res, 200, { success: true, ...result });
     } catch (e) {

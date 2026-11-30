@@ -1,4 +1,4 @@
-export type StoryCaptureFrame = { startedAtMs: number; capturedAtMs: number };
+export type StoryCaptureFrame = { startedAtMs: number; capturedAtMs: number; gradeBaked?: boolean };
 
 export function portraitStorySize(maxWidth: number, maxHeight: number) {
   const width = Math.min(maxWidth, maxHeight * 9 / 16);

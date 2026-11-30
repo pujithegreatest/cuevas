@@ -1,0 +1,167 @@
+{
+  "static-heatwave": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "static-hologram": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-vaporwave": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-infrared": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-matrix": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-void": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-glitch": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-noir": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-sepia": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-acid": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-arctic": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-dream": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-neon": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-xray": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-thermal": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-predator": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-scanner": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-chrome": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "static-radioactive": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "live-heatwave": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-hologram": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-glitch": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-matrix": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-scanner": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-xray": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-infrared": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-neon": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-vaporwave": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-thermal": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-predator": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-chrome": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-radioactive": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "live-void": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  }
+}

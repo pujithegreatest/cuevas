@@ -20,10 +20,11 @@ import { photoFilterMatrix } from "../utils/photoFilterMatrix";
 import { storyHudFrame } from "../utils/storyCaptureFrame";
 import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
 import LiveCameraMotion from "./LiveCameraMotion";
+import VideoStoryArt from "./VideoStoryArt";
 import type { MotionPreset } from "./LiveCameraMotion";
 
 type HudClock = { startedAtMs: number; capturedAtMs?: number };
-const HudClockContext = createContext<HudClock | undefined>(undefined);
+export const HudClockContext = createContext<HudClock | undefined>(undefined);
 
 interface StoryFilterCanvasProps {
   uri: string;
@@ -42,6 +43,7 @@ interface StoryFilterCanvasProps {
   heatwaveAnimated?: boolean;
   effectMode?: "static" | "live";
   captureFrame?: StoryCaptureFrame;
+  onPhotoReady?: (uri: string) => void;
 }
 
 const HEATWAVE_ASSETS = {
@@ -189,6 +191,11 @@ const MATRICES: Record<StoryFilter, number[] | null> = {
   ],
 };
 
+export function useStoryPhotoGrade(filter: StoryFilter) {
+  const override = usePhotoFilterConfig(s => s.filters[filter]);
+  return useMemo(() => photoFilterMatrix(MATRICES[filter], override), [filter, override]);
+}
+
 function ScanlineOverlay({ height, step = 3, opacity = 0.18 }: {
   width: number;
   height: number;
@@ -217,7 +224,7 @@ function ScanlineOverlay({ height, step = 3, opacity = 0.18 }: {
 
 // Color-tint overlays approximate the look of each filter when applied to video,
 // since Skia color matrix only runs on the still-image branch.
-const VIDEO_TINTS: Record<StoryFilter, string | null> = {
+export const VIDEO_TINTS: Record<StoryFilter, string | null> = {
   none: null,
   heatwave: "rgba(13,0,140,0.26)",
   hologram: "rgba(0,230,208,0.35)",
@@ -1546,8 +1553,8 @@ export function LiveFilterHud({
   );
 }
 
-export function LivePhotoEffect({ filter, width, height, clock }: {
-  filter: StoryFilter; width: number; height: number; clock: HudClock;
+export function LivePhotoEffect({ filter, width, height, clock, gradeBaked = false }: {
+  filter: StoryFilter; width: number; height: number; clock: HudClock; gradeBaked?: boolean;
 }) {
   if (filter === "none" || width <= 0 || height <= 0) return null;
   const scale = width / 360;
@@ -1558,7 +1565,7 @@ export function LivePhotoEffect({ filter, width, height, clock }: {
         left: (width - 360) / 2, top: (height - 640) / 2,
         transform: [{ scale }],
       }}>
-        <LiveFilterHud filter={filter} width={360} height={640} topInset={48} bottomInset={76} showColorLayer />
+        <LiveFilterHud filter={filter} width={360} height={640} topInset={48} bottomInset={76} showColorLayer={!gradeBaked} />
       </View>
     </HudClockContext.Provider>
   );
@@ -1581,6 +1588,7 @@ export default function StoryFilterCanvas({
   heatwaveAnimated = mediaType === "video" && videoShouldPlay,
   effectMode = "static",
   captureFrame,
+  onPhotoReady,
 }: StoryFilterCanvasProps) {
   const override = usePhotoFilterConfig((state) =>
     mediaType === "image" && effectMode === "static" && filter !== "none" ? state.filters[filter] : undefined);
@@ -1595,6 +1603,7 @@ export default function StoryFilterCanvas({
   const videoRef = useRef<Video | null>(null);
   const didSeekRef = useRef(false);
   const completedRef = useRef(false);
+  const [videoPositionMs, setVideoPositionMs] = useState(videoStartMs ?? 0);
 
   useEffect(() => {
     if (mediaType !== "video" || videoShouldPlay) return;
@@ -1604,6 +1613,7 @@ export default function StoryFilterCanvas({
   if (mediaType === "video") {
     const handleStatus = (status: AVPlaybackStatus) => {
       if (!status.isLoaded) return;
+      if (filter !== "none") setVideoPositionMs(status.positionMillis);
       if (typeof videoEndMs === "number" && videoEndMs > 0) {
         const pos = status.positionMillis || 0;
         if (pos >= videoEndMs - 30) {
@@ -1650,28 +1660,8 @@ export default function StoryFilterCanvas({
           onPlaybackStatusUpdate={handleStatus}
           progressUpdateIntervalMillis={50}
         />
-        {videoTint && (
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: videoTint },
-            ]}
-            pointerEvents="none"
-          />
-        )}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          {effectMode === "live" ? (
-            <LiveFilterHud
-              filter={filter}
-              width={width}
-              height={height}
-              animated={heatwaveAnimated}
-              showColorLayer={false}
-            />
-          ) : (
-            <FilterEffects filter={filter} width={width} height={height} heatwaveAnimated={heatwaveAnimated} />
-          )}
-        </View>
+        <VideoStoryArt filter={filter} live={effectMode === "live"} width={width} height={height}
+          positionMs={videoPositionMs} tint={videoTint} />
       </View>
     );
   }
@@ -1679,14 +1669,14 @@ export default function StoryFilterCanvas({
   if (captureFrame && (effectMode === "live" || filter === "none")) {
     return (
       <View style={{ width, height, overflow: "hidden", backgroundColor: "#000" }}>
-        <Image source={{ uri }} style={{ width, height }} contentFit="cover" />
-        {effectMode === "live" && <LivePhotoEffect filter={filter} width={width} height={height} clock={captureFrame} />}
+        <Image source={{ uri }} style={{ width, height }} contentFit="cover" onLoad={() => onPhotoReady?.(uri)} />
+        {effectMode === "live" && <LivePhotoEffect filter={filter} width={width} height={height} clock={captureFrame} gradeBaked={captureFrame.gradeBaked} />}
       </View>
     );
   }
   return (
     <View style={{ width, height, overflow: "hidden", backgroundColor: "#000" }}>
-      <StoryFilteredImage uri={uri} width={width} height={height} contentFit={contentFit} matrix={matrix} />
+      <StoryFilteredImage key={uri} uri={uri} width={width} height={height} contentFit={contentFit} matrix={matrix} onReady={onPhotoReady} />
 
       {effectMode === "live" ? (
         <LiveFilterHud

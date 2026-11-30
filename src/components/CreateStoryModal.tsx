@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -18,7 +18,6 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import { Audio } from "expo-av";
-import { captureRef } from "react-native-view-shot";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Ionicons } from "./Ionicons";
 import { useAppStore } from "../state/appStore";
@@ -38,7 +37,8 @@ import { getPrivacyOption, nextPrivacy } from "../utils/privacy";
 import StoryFilterCanvas from "./StoryFilterCanvas";
 import { portraitStorySize } from "../utils/storyCaptureFrame";
 import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
-import { useRefreshPhotoFilters } from "../state/photoFilterConfig";
+import { usePhotoFilterConfig, useRefreshPhotoFilters } from "../state/photoFilterConfig";
+import { downloadStoryPhoto, preserveStoryPhoto, snapshotStoryPhoto } from "../utils/storyPhotoFile";
 import DraggableStoryText from "./DraggableStoryText";
 import StoryCameraModal from "./StoryCameraModal";
 import { useVideoLimits } from "../hooks/useVideoLimits";
@@ -248,9 +248,32 @@ export default function CreateStoryModal({
   const storyAuthor = displayUsername(displayName, userEmail, "anonymous");
 
   const cameraPhotoSize = portraitStorySize(SCREEN_W - 32, SCREEN_H * 0.6);
-  const canvasW = captureFrame ? cameraPhotoSize.width : SCREEN_W - 32;
-  const canvasH = captureFrame ? cameraPhotoSize.height : Math.min(SCREEN_H * 0.6, canvasW * (16 / 9));
+  const portraitMedia = !!captureFrame || mediaType === "video";
+  const canvasW = portraitMedia ? cameraPhotoSize.width : SCREEN_W - 32;
+  const canvasH = portraitMedia ? cameraPhotoSize.height : Math.min(SCREEN_H * 0.6, canvasW * (16 / 9));
   const hasLockedLiveFilter = lockedLiveFilter !== null;
+  const [readyPhoto, setReadyPhoto] = useState<string | null>(null);
+  const appearance = usePhotoFilterConfig(s => lockedLiveFilter ? undefined : s.filters[filter]);
+  const composition = useMemo(() => ({}), [mediaUri, filter, lockedLiveFilter, captureFrame, appearance,
+    overlays, stickers, strokes, canvasW, canvasH]);
+  const savedPhoto = useRef<{ key: object; uri: string } | null>(null);
+  const exportBusy = useRef(false);
+  const photoReady = mediaType !== "image" || readyPhoto === mediaUri;
+
+  async function finishPhoto() {
+    if (!mediaUri || readyPhoto !== mediaUri) throw new Error("Photo is still loading");
+    if (savedPhoto.current?.key === composition) return savedPhoto.current.uri;
+    setIsCapturing(true);
+    setSelectedId(null);
+    setSelectedStickerId(null);
+    try {
+      // Let the committed editor remove selection outlines before taking the snapshot.
+      await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+      const uri = await snapshotStoryPhoto(canvasRef);
+      savedPhoto.current = { key: composition, uri };
+      return uri;
+    } finally { setIsCapturing(false); }
+  }
 
   const applyStaticFilter = (nextFilter: StoryFilter) => {
     if (hasLockedLiveFilter) {
@@ -703,7 +726,16 @@ export default function CreateStoryModal({
       setCaptureFrame(undefined);
       startVideoTrim(asset.uri, asset.durationMs);
     } else {
-      await ingestImage(asset.uri);
+      if (!asset.captureFrame?.gradeBaked) await ingestImage(asset.uri);
+      else {
+        setMediaUri(asset.uri);
+        setMediaType("image");
+        setVideoDurationMs(undefined);
+        setVideoTrimStartMs(undefined);
+        setVideoTrimEndMs(undefined);
+        setOverlays([]);
+        setSelectedId(null);
+      }
       setCaptureFrame(asset.captureFrame);
       setLockedLiveFilter(capturedLiveFilter);
       setFilter(capturedLiveFilter || "none");
@@ -890,12 +922,18 @@ export default function CreateStoryModal({
   };
 
   const handleSaveToDevice = async () => {
-    if (!mediaUri) return;
+    if (!mediaUri || !photoReady || exportBusy.current) return;
+    exportBusy.current = true;
     setSelectedId(null);
     setErrorMsg(null);
     setStatusMsg(null);
     setIsSavingToCameraRoll(true);
     try {
+      if (Platform.OS === "web" && mediaType === "image") {
+        downloadStoryPhoto(await finishPhoto());
+        setStatusMsg("Story image downloaded.");
+        return;
+      }
       const perm = await MediaLibrary.requestPermissionsAsync();
       if (!perm.granted) {
         setErrorMsg("Photos permission is required to save.");
@@ -946,21 +984,7 @@ export default function CreateStoryModal({
           );
         }
       } else {
-        setIsCapturing(true);
-        await new Promise((resolve) => setTimeout(resolve, 80));
-        let captured: string | null = null;
-        try {
-          captured = await captureRef(canvasRef, {
-            format: "jpg",
-            quality: 0.95,
-            result: "tmpfile",
-          });
-        } finally {
-          setIsCapturing(false);
-        }
-        if (captured) {
-          await MediaLibrary.saveToLibraryAsync(captured);
-        }
+        await MediaLibrary.saveToLibraryAsync(await finishPhoto());
         if (music && musicSong) {
           setStatusMsg("Photo saved. Saving music track\u2026");
           const ok = await exportMusicTrack();
@@ -976,12 +1000,13 @@ export default function CreateStoryModal({
     } catch {
       setErrorMsg("Failed to save to photos.");
     } finally {
+      exportBusy.current = false;
       setIsSavingToCameraRoll(false);
     }
   };
 
   const handleShare = async () => {
-    if (!mediaUri) return;
+    if (!mediaUri || !photoReady || exportBusy.current) return;
     if (mediaType === "video" && videoDurationMs && videoDurationMs > maxVideoMs) {
       setErrorMsg(`Trim this story to ${maxVideoMs / 1000} seconds or less.`);
       return;
@@ -995,6 +1020,7 @@ export default function CreateStoryModal({
       setIsSaving(false);
       return;
     }
+    exportBusy.current = true;
     if (mediaType === "video") {
       setVideoPreviewEnabled(false);
       await wait(VIDEO_PREVIEW_STOP_MS);
@@ -1043,6 +1069,12 @@ export default function CreateStoryModal({
         storyLiveFilter = undefined;
       }
 
+      const composedPhoto = mediaType === "image";
+      if (composedPhoto) {
+        storyMediaUri = await preserveStoryPhoto(await finishPhoto());
+        storyFilter = "none";
+        storyLiveFilter = undefined;
+      }
       const thumbnailUri =
         mediaType === "video"
           ? await makeVideoStoryThumbnail(
@@ -1062,8 +1094,8 @@ export default function CreateStoryModal({
         thumbnailUri,
         filter: storyFilter,
         liveFilter: storyLiveFilter,
-        captureFrame: mediaType === "image" ? captureFrame : undefined,
-        textOverlays: cleanOverlays.length > 0 ? cleanOverlays : undefined,
+        composedPhoto: composedPhoto || undefined,
+        textOverlays: !composedPhoto && cleanOverlays.length > 0 ? cleanOverlays : undefined,
         music: music ?? undefined,
         voiceover: voiceover ?? undefined,
         privacy,
@@ -1073,6 +1105,7 @@ export default function CreateStoryModal({
       setVideoPreviewEnabled(true);
       setErrorMsg("Failed to share story.");
     } finally {
+      exportBusy.current = false;
       setIsSaving(false);
     }
   };
@@ -1191,7 +1224,7 @@ export default function CreateStoryModal({
                 {mediaUri && (
                   <Pressable
                     onPress={handleSaveToDevice}
-                    disabled={isSavingToCameraRoll}
+                    disabled={!photoReady || isSaving || isSavingToCameraRoll}
                     hitSlop={8}
                     className="px-2 py-2"
                   >
@@ -1208,7 +1241,7 @@ export default function CreateStoryModal({
                 )}
                 <Pressable
                   onPress={handleShare}
-                  disabled={!mediaUri || isSaving}
+                  disabled={!mediaUri || !photoReady || isSaving || isSavingToCameraRoll}
                   className={`px-4 py-2 rounded-full ${
                     !mediaUri || isSaving
                       ? "bg-gray-300"
@@ -1233,8 +1266,6 @@ export default function CreateStoryModal({
             <View className="items-center justify-center pt-4">
               {mediaUri ? (
                 <View
-                  ref={canvasRef}
-                  collapsable={false}
                   style={{
                     width: canvasW,
                     height: canvasH,
@@ -1242,6 +1273,7 @@ export default function CreateStoryModal({
                     overflow: "hidden",
                   }}
                 >
+                  <View ref={canvasRef} collapsable={false} style={{width:canvasW, height:canvasH, overflow:"hidden", backgroundColor:"#000"}}>
                   {mediaType === "video" && isSaving ? (
                     <View
                       style={{
@@ -1273,6 +1305,7 @@ export default function CreateStoryModal({
                       videoEndMs={videoTrimEndMs}
                       effectMode={lockedLiveFilter ? "live" : "static"}
                       captureFrame={captureFrame}
+                      onPhotoReady={setReadyPhoto}
                       onVideoLoad={(d) => {
                         if (!videoDurationMs) setVideoDurationMs(d);
                       }}
@@ -1303,7 +1336,7 @@ export default function CreateStoryModal({
                     }}
                     pointerEvents={drawMode ? "none" : "box-none"}
                   >
-                    {overlays.map((o) => (
+                    {overlays.filter(o => !isCapturing || o.text.trim().length > 0).map((o) => (
                       <DraggableStoryText
                         key={o.id}
                         overlay={o}
@@ -1346,7 +1379,8 @@ export default function CreateStoryModal({
                     ))}
                   </View>
 
-                  {/* Floating tool buttons inside canvas */}
+                  </View>
+                  {/* Tools are siblings of the exported artwork. */}
                   <View
                     style={{
                       position: "absolute",

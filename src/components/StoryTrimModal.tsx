@@ -23,7 +23,9 @@ import Animated, {
   runOnJS,
 } from "react-native-reanimated";
 import { Ionicons } from "./Ionicons";
-import { LiveFilterHud } from "./StoryFilterCanvas";
+import { VIDEO_TINTS } from "./StoryFilterCanvas";
+import VideoStoryArt from "./VideoStoryArt";
+import { portraitStorySize } from "../utils/storyCaptureFrame";
 import { StoryFilter } from "../types/story";
 
 interface StoryTrimModalProps {
@@ -52,6 +54,7 @@ const HANDLE_OVERHANG = 8;
 const WRAPPER_HEIGHT = TRACK_HEIGHT + HANDLE_OVERHANG * 2;
 const THUMB_COUNT = 8;
 const PREVIEW_HEIGHT = SCREEN_H * 0.6;
+const preview = portraitStorySize(SCREEN_W, PREVIEW_HEIGHT);
 
 const formatTime = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -80,6 +83,7 @@ export default function StoryTrimModal({
 
   const [displayStart, setDisplayStart] = useState(0);
   const [displayEnd, setDisplayEnd] = useState(0);
+  const [positionMs, setPositionMs] = useState(0);
 
   const pendingStartRef = useRef(0);
   const pendingEndRef = useRef(0);
@@ -152,6 +156,7 @@ export default function StoryTrimModal({
   const onPlaybackStatusUpdate = (status: AVPlaybackStatus) => {
     if (!status.isLoaded) return;
     const pos = status.positionMillis || 0;
+    if (liveFilter && liveFilter !== "none") setPositionMs(pos);
     playheadMs.value = pos;
     if (pos >= endMs.value - 30 && status.isPlaying) {
       videoRef.current?.setPositionAsync(startMs.value).catch(() => {});
@@ -353,16 +358,16 @@ export default function StoryTrimModal({
           >
             <View
               style={{
-                width: SCREEN_W,
-                height: PREVIEW_HEIGHT,
+                ...preview,
                 overflow: "hidden",
               }}
             >
               <Video
                 ref={videoRef}
                 source={{ uri: videoUri }}
-                style={{ width: SCREEN_W, height: PREVIEW_HEIGHT }}
-                resizeMode={ResizeMode.CONTAIN}
+                style={preview}
+                resizeMode={ResizeMode.COVER}
+                progressUpdateIntervalMillis={80}
                 shouldPlay
                 isLooping
                 isMuted={false}
@@ -372,12 +377,7 @@ export default function StoryTrimModal({
               />
               {liveFilter && liveFilter !== "none" ? (
                 <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                  <LiveFilterHud
-                    filter={liveFilter}
-                    width={SCREEN_W}
-                    height={PREVIEW_HEIGHT}
-                    showColorLayer
-                  />
+                  <VideoStoryArt filter={liveFilter} live {...preview} positionMs={positionMs} tint={VIDEO_TINTS[liveFilter]} />
                 </View>
               ) : null}
             </View>

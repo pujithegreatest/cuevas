@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Story } from "../types/story";
+import { releaseStoryPhoto } from "../utils/storyPhotoFile";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -60,6 +61,14 @@ export const useStoryStore = create<StoryState>()(
     }
   )
 );
+
+useStoryStore.subscribe((next, previous) => {
+  if (next.stories === previous.stories) return;
+  const retained = new Set(next.stories.map(s => s.imageUri));
+  for (const story of previous.stories) {
+    if (story.composedPhoto && !retained.has(story.imageUri)) releaseStoryPhoto(story.imageUri);
+  }
+});
 
 export function groupStoriesByAuthor(
   stories: Story[],

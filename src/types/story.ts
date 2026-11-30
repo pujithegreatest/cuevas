@@ -101,6 +101,8 @@ export interface Story {
   filter?: StoryFilter;
   liveFilter?: StoryFilter;
   captureFrame?: StoryCaptureFrame;
+  /** The image is the finished composition; do not reapply a filter or text. */
+  composedPhoto?: boolean;
   textOverlays?: StoryTextOverlay[];
   music?: StoryMusic;
   voiceover?: StoryVoiceover;

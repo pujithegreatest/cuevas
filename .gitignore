@@ -36,8 +36,8 @@ yarn-error.*
 *.tsbuildinfo
 
 # iOS & Android
-ios/
-android/
+/ios/
+/android/
 
 # Expo log
 expo.log

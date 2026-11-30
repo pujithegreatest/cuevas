@@ -8,10 +8,12 @@ export type StoryFilteredImageProps = {
   height: number;
   contentFit: "cover" | "contain";
   matrix: number[] | null;
+  onReady?: (uri: string) => void;
 };
 
-export default function StoryFilteredImage({ uri, width, height, contentFit, matrix }: StoryFilteredImageProps) {
+export default function StoryFilteredImage({ uri, width, height, contentFit, matrix, onReady }: StoryFilteredImageProps) {
   const image = useImage(uri);
+  React.useEffect(() => { if (image) onReady?.(uri); }, [image, uri, onReady]);
   if (!image) {
     return <Image source={{ uri }} style={{ width, height }} contentFit={contentFit} />;
   }

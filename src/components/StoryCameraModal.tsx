@@ -26,9 +26,10 @@ import Animated, {
   interpolate,
   Extrapolation,
 } from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "./Ionicons";
-import { LiveFilterHud, LivePhotoEffect } from "./StoryFilterCanvas";
+import { LivePhotoEffect, useStoryPhotoGrade, VIDEO_TINTS } from "./StoryFilterCanvas";
+import VideoStoryArt from "./VideoStoryArt";
+import GradedPhotoCamera, { hasGradedCamera, type GradeCameraRef } from "./GradedPhotoCamera";
 import { portraitStorySize } from "../utils/storyCaptureFrame";
 import type { StoryCaptureFrame } from "../utils/storyCaptureFrame";
 import { StoryFilter } from "../types/story";
@@ -103,6 +104,11 @@ export default function StoryCameraModal({
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [liveFilter, setLiveFilter] = useState<LiveFilter>("none");
+  const gradedRef = useRef<GradeCameraRef>(null);
+  const grade = useStoryPhotoGrade(liveFilter);
+  const gradedPhoto = cameraMode === "picture" && liveFilter !== "none" && !!grade && hasGradedCamera;
+  const [gradedReady, setGradedReady] = useState(false);
+  useEffect(() => { setGradedReady(false); }, [gradedPhoto, facing, visible]);
   const [photoClock, setPhotoClock] = useState(() => ({ startedAtMs: Date.now() }));
   const [shutterFrame, setShutterFrame] = useState<StoryCaptureFrame>();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -282,17 +288,17 @@ export default function StoryCameraModal({
 
   const handleTakePhoto = async () => {
     setErrorMsg(null);
-    if (!cameraRef.current) return;
+    if (isFinalCaptureInFlightRef.current || (!cameraRef.current && !gradedRef.current)) return;
     try {
       isFinalCaptureInFlightRef.current = true;
       await prepareNativeCameraMode("picture");
-      if (!cameraReady || cameraModeRef.current !== "picture") {
+      if (!(gradedPhoto ? gradedReady : cameraReady) || cameraModeRef.current !== "picture") {
         setErrorMsg("Camera is warming up. Try again.");
         return;
       }
-      const captureFrame = { ...photoClock, capturedAtMs: Date.now() };
+      const captureFrame = { ...photoClock, capturedAtMs: Date.now(), gradeBaked: gradedPhoto };
       setShutterFrame(captureFrame);
-      const photo = await cameraRef.current.takePictureAsync({
+      const photo = gradedPhoto && grade ? { uri: await gradedRef.current!.capture(grade) } : await cameraRef.current!.takePictureAsync({
         quality: 0.85,
         skipProcessing: false,
         shutterSound: false,
@@ -498,7 +504,7 @@ export default function StoryCameraModal({
 
   const canUsePrimary =
     mode === "picture"
-      ? cameraReady && cameraMode === "picture"
+      ? (gradedPhoto ? gradedReady : cameraReady) && cameraMode === "picture"
       : isRecording || (cameraReady && cameraMode === "video" && videoReady);
 
   const handleCameraReady = (readyMode: CameraMode) => {
@@ -525,11 +531,15 @@ export default function StoryCameraModal({
     >
       <StatusBar hidden />
       <View style={{ flex: 1, backgroundColor: "#000" }}>
-        <View style={mode === "picture" ? {
+        <View style={{
           position: "absolute", alignSelf: "center", top: (screenHeight - photoFrame.height) / 2,
           width: photoFrame.width, height: photoFrame.height, overflow: "hidden",
-        } : StyleSheet.absoluteFill}>
-        {permission?.granted ? (
+        }}>
+        {permission?.granted && gradedPhoto && grade ? (
+          <GradedPhotoCamera key={facing} ref={gradedRef} style={{ flex: 1 }} facing={facing} grade={grade}
+            onReady={() => setGradedReady(true)}
+            onFailure={() => { setGradedReady(false); setErrorMsg("Filtered camera unavailable. Try the other lens or Original."); }} />
+        ) : permission?.granted ? (
           <CameraView
             key={`story-camera-${facing}-${cameraMode}`}
             ref={cameraRef}
@@ -579,17 +589,11 @@ export default function StoryCameraModal({
         )}
 
         {permission?.granted && liveFilter !== "none" && (mode === "picture" ? (
-          <LivePhotoEffect filter={liveFilter} width={photoFrame.width} height={photoFrame.height} clock={shutterFrame ?? photoClock} />
+          <LivePhotoEffect filter={liveFilter} width={photoFrame.width} height={photoFrame.height} clock={shutterFrame ?? photoClock} gradeBaked={gradedPhoto} />
         ) : (
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            <LiveFilterHud
-              filter={liveFilter}
-              width={screenWidth}
-              height={screenHeight}
-              topInset={96}
-              bottomInset={250}
-              showColorLayer
-            />
+            <VideoStoryArt filter={liveFilter} live width={photoFrame.width} height={photoFrame.height}
+              positionMs={isRecording ? elapsedMs : undefined} tint={VIDEO_TINTS[liveFilter]} />
           </View>
         ))}
         </View>
@@ -650,18 +654,6 @@ export default function StoryCameraModal({
         </View>
 
         {/* Top bar */}
-        <LinearGradient
-          colors={["rgba(0,0,0,0.7)", "transparent"]}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 140,
-          }}
-          pointerEvents="none"
-        />
-
         <View
           style={{
             position: "absolute",
@@ -758,7 +750,7 @@ export default function StoryCameraModal({
                   }}
                 >
                   {mode === "picture"
-                    ? cameraReady
+                    ? canUsePrimary
                       ? "PHOTO • READY"
                       : "PHOTO • WARMING"
                     : canUsePrimary
@@ -838,18 +830,6 @@ export default function StoryCameraModal({
         )}
 
         {/* Bottom controls */}
-        <LinearGradient
-          colors={["transparent", "rgba(0,0,0,0.85)"]}
-          style={{
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: 220,
-          }}
-          pointerEvents="none"
-        />
-
         {errorMsg && (
           <View
             style={{
@@ -904,6 +884,10 @@ export default function StoryCameraModal({
                   <Pressable
                     key={item.id}
                     onPress={() => {
+                      if (mode === "picture" && !hasGradedCamera) {
+                        setErrorMsg("Update Cuevas to preview photo filters on this device.");
+                        return;
+                      }
                       setPhotoClock({ startedAtMs: Date.now() });
                       setLiveFilter((current) => current === item.id ? "none" : item.id);
                     }}
@@ -978,7 +962,11 @@ export default function StoryCameraModal({
           }}
         >
           <Pressable
-            onPress={() => !isRecording && setMode("picture")}
+            onPress={() => {
+              if (isRecording) return;
+              if (!hasGradedCamera) setLiveFilter("none");
+              setMode("picture");
+            }}
             disabled={isRecording}
             style={{
               borderRadius: 999,

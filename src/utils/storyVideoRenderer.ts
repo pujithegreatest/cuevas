@@ -3,6 +3,7 @@ import { StoryFilter } from "../types/story";
 import { useAppStore } from "../state/appStore";
 import { cuevasAccountToken } from "../services/directMessages";
 import { encodeUploadUri, uploadMediaFile } from "./uploadMedia";
+import { usePhotoFilterConfig } from "../state/photoFilterConfig";
 
 const BACKEND_URL = "https://us-central1-ecothot-social-media.cloudfunctions.net";
 
@@ -82,6 +83,10 @@ export async function renderStoryVideo({
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({
+      artVersion: 1,
+      // Send the setting the editor actually displayed, not a newer server revision.
+      videoAppearance: usePublishedVideoFilter && liveFilter
+        ? usePhotoFilterConfig.getState().videoFilters[liveFilter] ?? null : null,
       videoUrl: sourceUrl,
       liveFilter: liveFilter || "none",
       trimStartMs,
@@ -93,6 +98,7 @@ export async function renderStoryVideo({
   if (!response.ok || !data?.success || !data?.url) {
     throw new Error(data?.error || "Story video render failed");
   }
+  if (data.artVersion !== 1) throw new Error("The story renderer needs to be updated.");
 
   return {
     url: String(data.url),

@@ -7,12 +7,14 @@ import {
   Dimensions,
   StatusBar,
   Image as RNImage,
+  Platform,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as MediaLibrary from "expo-media-library";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { captureRef } from "react-native-view-shot";
+import { downloadStoryPhoto } from "../utils/storyPhotoFile";
 import { Audio } from "expo-av";
 import Animated, {
   useSharedValue,
@@ -470,6 +472,10 @@ export default function StoryViewerModal({
     setSaveStatus(null);
     setIsSavingShot(true);
     try {
+      if (Platform.OS === "web" && safeStory.composedPhoto) {
+        downloadStoryPhoto(safeStory.imageUri);
+        return;
+      }
       const perm = await MediaLibrary.requestPermissionsAsync();
       if (!perm.granted) {
         setSaveStatus("Photos permission required.");
@@ -491,7 +497,7 @@ export default function StoryViewerModal({
         }
       } else {
         await new Promise((resolve) => setTimeout(resolve, 60));
-        const captured = await captureRef(captureWrapRef, {
+        const captured = safeStory.composedPhoto ? safeStory.imageUri : await captureRef(captureWrapRef, {
           format: "jpg",
           quality: 0.95,
           result: "tmpfile",
@@ -661,7 +667,9 @@ export default function StoryViewerModal({
             backgroundColor: "#000",
           }}
         >
-          <StoryFilterCanvas
+          {safeStory.composedPhoto ? (
+            <RNImage source={{uri:safeStory.imageUri}} style={{width:frame.width,height:frame.height}} resizeMode="contain" />
+          ) : <StoryFilterCanvas
             uri={safeStory.imageUri}
             filter={safeStory.filter || "none"}
             width={frame.width}
@@ -675,7 +683,7 @@ export default function StoryViewerModal({
             videoEndMs={safeStory.videoTrimEndMs}
             effectMode={safeStory.liveFilter ? "live" : "static"}
             captureFrame={safeStory.captureFrame}
-          />
+          />}
 
           {(safeStory.textOverlays || []).map((o) => (
             <StaticOverlayText
