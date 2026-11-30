@@ -39,11 +39,15 @@ firebase/**/*.key
 firebase/**/*service-account*.json
 firebase/**/*wallet-signer*.json
 
-# Firebase Functions are deployed separately and are not needed in mobile EAS archives.
+# EAS checks directory paths without a trailing slash while walking the source tree.
+# Allow only the shared filter artwork from the separately deployed Firebase backend.
 /firebase/*
-!/firebase/functions/
+!/firebase/functions
 /firebase/functions/*
-!/firebase/functions/story-art/
+!/firebase/functions/story-art
+/firebase/functions/story-art/*
+!/firebase/functions/story-art/manifest.json
+!/firebase/functions/story-art/*.webp
 
 # macOS
 .DS_Store
