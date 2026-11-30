@@ -6,6 +6,8 @@ import { completeLinkPreview, detectLinkPreview, extractUrlsFromText } from "../
 import * as FileSystem from 'expo-file-system/legacy';
 import { normalizeHandle as normalizePublicHandle } from "../utils/handles";
 import { notificationActorToken } from "../services/directMessages";
+import { isPostVideo, withPostVideoAspect } from "../utils/postVideoLayout";
+import { tryUploadPostVideo, PostVideoUpload } from "../utils/uploadPostVideo";
 
 const POSTS_API = "https://www.ecothot.com/_functions/posts";
 const POST_UPDATE_API = "https://www.ecothot.com/_functions/postUpdate";
@@ -24,7 +26,8 @@ interface FeedState {
   posts: Post[];
   fetchPosts: (viewer?: FeedViewer) => Promise<void>;
   createPostRemote: (
-    post: Omit<Post, "id" | "timestamp" | "likes" | "commentsList" | "isLiked">
+    post: Omit<Post, "id" | "timestamp" | "likes" | "commentsList" | "isLiked">,
+    video?: PostVideoUpload
   ) => Promise<void>;
   toggleLike: (postId: string, viewer?: FeedViewer) => void;
   addComment: (postId: string, comment: Omit<Comment, "id" | "timestamp">) => void;
@@ -625,12 +628,15 @@ export const useFeedStore = create<FeedState>()(
         }
       },
 
-      createPostRemote: async (postData) => {
+      createPostRemote: async (postData, video) => {
         try {
           const mediaUris = (postData.images || []).filter(Boolean);
           const uploaded: string[] = [];
           for (const uri of mediaUris) {
-            const url = await uploadOne(uri);
+            const started = Date.now();
+            const fast = video ? await tryUploadPostVideo(uri, video, postData.authorEmail) : null;
+            const url = fast || withPostVideoAspect(await uploadOne(uri), video?.aspect);
+            if (video) console.info("[postVideoPublish] media", { route: fast ? "direct" : "wix", elapsedMs: Date.now() - started });
             uploaded.push(url);
           }
 
@@ -641,12 +647,14 @@ export const useFeedStore = create<FeedState>()(
           }
 
           const payload = mapToBackend({ ...postData, audio }, uploaded);
+          const publishStarted = Date.now();
           const res = await fetch(POSTS_API, {
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/json" },
             body: JSON.stringify(payload),
           });
           const resText = await res.text();
+          if (video) console.info("[postVideoPublish] post", { status: res.status, elapsedMs: Date.now() - publishStarted });
           let json: any = null;
           try {
             json = resText ? JSON.parse(resText) : null;
@@ -671,7 +679,7 @@ export const useFeedStore = create<FeedState>()(
           }
         } catch (e) {
           console.error("createPostRemote error", e);
-          if (postData.images?.some((uri) => /[&#]kind=video(?:&|$)|\.(mp4|mov|m4v|avi|webm)(?:[?#]|$)/i.test(uri))) throw e;
+          if (postData.images?.some(isPostVideo)) throw e;
           // Optional fallback: local insert to avoid UX break
         set((state) => ({
           posts: [

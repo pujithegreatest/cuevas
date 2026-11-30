@@ -5,11 +5,13 @@ import ViewShot from "react-native-view-shot";
 import { Post } from "../types/feed";
 import { completeLinkPreview, formatRelativeTime } from "../utils/linkPreview";
 
+import { postVideoShareLayout, isPostVideo } from "../utils/postVideoLayout";
 interface Props {
   post: Post;
-  variant?: "default" | "instagramVideoOverlay";
+  variant?: "default" | "instagramVideoOverlay" | "videoOverlay";
   linkPreviewOverride?: Post["linkPreview"] | null;
 }
+  videoAspect?: number;
 
 const STORY_BG = "#081920";
 const STORY_SCANLINE = "rgba(207,239,236,0.08)";
@@ -17,20 +19,13 @@ const STORY_SCANLINE_STEP = 10;
 const STORY_SCANLINE_HEIGHT = 2;
 
 const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard(
-  { post, variant = "default", linkPreviewOverride },
+  { post, variant = "default", linkPreviewOverride, videoAspect = 1 },
   ref,
 ) {
   const [exportImgAspect, setExportImgAspect] = useState<number | null>(null);
-  const isInstagramVideoOverlay = variant === "instagramVideoOverlay";
+  const isVideoOverlay = variant !== "default";
   const mediaList = (post.images || []).filter(Boolean);
   const linkPreview = completeLinkPreview(linkPreviewOverride ?? post.linkPreview, post.content);
-  const isVideoUri = (uri?: string) =>
-    !!uri &&
-    (/\.(mp4|mov|m4v|avi|webm)$/i.test(uri) ||
-      uri.includes("video.wixstatic.com/video/") ||
-      uri.includes("kind=video") ||
-      uri.includes("mime=video%2F") ||
-      uri.includes("mime=video/"));
 
   const renderScanlines = (left: number, top: number, width: number, height: number) => {
     const count = Math.ceil(height / STORY_SCANLINE_STEP);
@@ -156,33 +151,32 @@ const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard
     );
   };
 
-  if (isInstagramVideoOverlay && mediaList.length === 1 && isVideoUri(mediaList[0])) {
-    const cardX = 160;
-    const cardY = 500;
-    const cardW = 760;
-    const headerH = post.content ? 160 : 132;
-    const mediaY = cardY + headerH;
-    const mediaH = 860;
-    const borderW = 8;
-    const cardBottom = mediaY + mediaH;
+  if (isVideoOverlay && mediaList.length === 1 && isPostVideo(mediaList[0])) {
+    const { canvasW, canvasH, card, video, header: headerH, border: borderW } =
+      postVideoShareLayout(videoAspect, !!post.content, variant === "instagramVideoOverlay");
+    const { x: cardX, y: cardY, width: cardW } = card;
+    const mediaY = video.y;
+    const mediaH = video.height + borderW;
+    const sideW = video.x - cardX;
+    const cardBottom = cardY + card.height;
 
     return (
       <View
-        style={{ position: "absolute", left: -10000, width: 1080, height: 1920 }}
+        style={{ position: "absolute", left: -10000, width: canvasW, height: canvasH }}
         pointerEvents="none"
       >
-        <ViewShot ref={ref} options={{ format: "png", quality: 1 }}>
+        <ViewShot ref={ref} options={{ format: "png", width: canvasW * 2 / 3, height: canvasH * 2 / 3 }}>
           <View
             style={{
-              width: 1080,
-              height: 1920,
+              width: canvasW,
+              height: canvasH,
               backgroundColor: "transparent",
             }}
           >
-            {renderStoryBackgroundBlock(0, 0, 1080, cardY)}
+            {renderStoryBackgroundBlock(0, 0, canvasW, cardY)}
             {renderStoryBackgroundBlock(0, cardY, cardX, cardBottom - cardY)}
-            {renderStoryBackgroundBlock(cardX + cardW, cardY, 1080 - cardX - cardW, cardBottom - cardY)}
-            {renderStoryBackgroundBlock(0, cardBottom, 1080, 1920 - cardBottom)}
+            {renderStoryBackgroundBlock(cardX + cardW, cardY, canvasW - cardX - cardW, cardBottom - cardY)}
+            {renderStoryBackgroundBlock(0, cardBottom, canvasW, canvasH - cardBottom)}
 
             <View
               style={{
@@ -190,7 +184,8 @@ const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard
                 left: cardX,
                 top: cardY,
                 width: cardW,
-                minHeight: headerH,
+                height: headerH,
+                overflow: "hidden",
                 backgroundColor: "#E8F1F2",
                 padding: 28,
                 borderTopLeftRadius: 28,
@@ -200,14 +195,14 @@ const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard
               {renderAuthorHeader()}
 
               {post.content && (
-                <Text style={{ fontSize: 22, lineHeight: 32, color: "#1F2937" }}>
+                <Text numberOfLines={2} style={{ fontSize: 22, lineHeight: 32, color: "#1F2937" }}>
                   {post.content}
                 </Text>
               )}
             </View>
 
-            <View style={{ position: "absolute", left: cardX, top: mediaY, width: borderW, height: mediaH, backgroundColor: "#E8F1F2" }} />
-            <View style={{ position: "absolute", left: cardX + cardW - borderW, top: mediaY, width: borderW, height: mediaH, backgroundColor: "#E8F1F2" }} />
+            <View style={{ position: "absolute", left: cardX, top: mediaY, width: sideW, height: mediaH, backgroundColor: "#E8F1F2" }} />
+            <View style={{ position: "absolute", left: video.x + video.width, top: mediaY, width: cardX + cardW - video.x - video.width, height: mediaH, backgroundColor: "#E8F1F2" }} />
             <View style={{ position: "absolute", left: cardX, top: cardBottom - borderW, width: cardW, height: borderW, backgroundColor: "#E8F1F2" }} />
             <View style={{ position: "absolute", left: cardX, top: cardBottom - 46, width: borderW, height: 46, backgroundColor: "#E8F1F2", borderBottomLeftRadius: 28 }} />
             <View style={{ position: "absolute", left: cardX + cardW - borderW, top: cardBottom - 46, width: borderW, height: 46, backgroundColor: "#E8F1F2", borderBottomRightRadius: 28 }} />

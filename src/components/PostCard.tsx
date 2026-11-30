@@ -21,9 +21,11 @@ import { getPrivacyOption, getUserHandles, nextPrivacy, POST_PRIVACY_OPTIONS } f
 import { normalizeHandle } from "../utils/handles";
 import ViewShot from "react-native-view-shot";
 import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
 import { Image } from "expo-image";
 import { Video, ResizeMode } from "expo-av";
-import { sharePngUriToInstagramStory } from "../utils/instagramStories";
+import { composeInstagramStoryVideo, sharePngUriToInstagramStory } from "../utils/instagramStories";
+import { postVideoShareLayout, isPostVideo as isVideoUri, postVideoAspect, postVideoAspectHint } from "../utils/postVideoLayout";
 import ImageViewerModal from "./ImageViewerModal";
 import PostShareableCard from "./PostShareableCard";
 import PostAudioPlayer from "./PostAudioPlayer";
@@ -97,14 +99,11 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
 
   const mediaList = (post.images || []).filter(Boolean);
   const getRenderableMediaUri = (uri: string) => uri.split("#", 1)[0];
-  const isVideoUri = (uri?: string) =>
-    !!uri &&
-    (/\.(mp4|mov|m4v|avi|webm)$/i.test(uri) ||
-      uri.includes("video.wixstatic.com/video/") ||
-      uri.includes("kind=video") ||
-      uri.includes("mime=video%2F") ||
-      uri.includes("mime=video/") ||
-      (uri.startsWith("file://") && (uri.includes(".mp4") || uri.includes(".mov") || uri.includes(".m4v"))));
+  const singleVideoUri = mediaList.length === 1 && isVideoUri(mediaList[0]) ? mediaList[0] : undefined;
+  const [detectedVideo, setDetectedVideo] = useState<{ uri: string; aspect: number }>();
+  const videoAspect = postVideoAspectHint(singleVideoUri) ||
+    (singleVideoUri && detectedVideo?.uri === singleVideoUri ? detectedVideo.aspect : undefined);
+  const videoFrame = videoAspect ? postVideoShareLayout(videoAspect, !!post.content).video : undefined;
 
   const openVideoFullscreen = async (videoRef?: any) => {
     try {
@@ -206,7 +205,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
 
   const [isCapturing, setIsCapturing] = useState(false);
   const [exportMounted, setExportMounted] = useState(false);
-  const [exportVariant, setExportVariant] = useState<"default" | "instagramVideoOverlay">("default");
+  const [exportVariant, setExportVariant] = useState<"default" | "instagramVideoOverlay" | "videoOverlay">("default");
   const [viewerUri, setViewerUri] = useState<string | null>(null);
   const [exportImgAspect, setExportImgAspect] = useState<number | null>(null);
   const [feedImgAspect, setFeedImgAspect] = useState<number | null>(null);
@@ -298,6 +297,36 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
   };
 
   const handleShare = async () => {
+    if (singleVideoUri) {
+      if (!videoFrame) {
+        Alert.alert("Video not ready", "Wait for the video preview to load before sharing it.");
+        return;
+      }
+      setIsCapturing(true);
+      setExportVariant("videoOverlay");
+      setExportMounted(true);
+      try {
+        await waitForRef();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        const overlay = await viewShotRef.current?.capture?.();
+        if (!overlay) throw new Error("Missing share card");
+        setExportMounted(false);
+        const base64 = await FileSystem.readAsStringAsync(overlay, { encoding: FileSystem.EncodingType.Base64 });
+        const shareFrame = postVideoShareLayout(videoAspect!, !!post.content, false).video;
+        const url = await composeInstagramStoryVideo(getRenderableMediaUri(singleVideoUri), base64, "[POST]", shareFrame);
+        if (!url || !(await Sharing.isAvailableAsync())) throw new Error("Video sharing unavailable");
+        const download = await FileSystem.downloadAsync(url, FileSystem.cacheDirectory + `cuevas-share-${Date.now()}.mp4`);
+        if (download.status !== 200) throw new Error("Video download failed");
+        await Sharing.shareAsync(download.uri, { mimeType: "video/mp4", dialogTitle: "Share Post" });
+      } catch {
+        Alert.alert("Could not share video", "Try sharing again in a moment.");
+      } finally {
+        setIsCapturing(false);
+        setExportMounted(false);
+        setExportVariant("default");
+      }
+      return;
+    }
     try {
       await prepareShareLinkPreview();
       setIsCapturing(true);
@@ -333,7 +362,11 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
 
   const handleShareToInstagramStory = async () => {
     try {
-      const hasSingleVideo = mediaList.length === 1 && isVideoUri(mediaList[0]);
+      const hasSingleVideo = !!singleVideoUri;
+      if (hasSingleVideo && !videoFrame) {
+        Alert.alert("Video not ready", "Wait for the video preview to load before sharing it.");
+        return;
+      }
       await prepareShareLinkPreview();
       setIsCapturing(true);
       setExportVariant(hasSingleVideo ? "instagramVideoOverlay" : "default");
@@ -349,10 +382,11 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
         const ok = await sharePngUriToInstagramStory(uri, {
           debugTag: "POST",
           attributionURL: "https://www.ecothot.com/",
-          backgroundVideoUri: hasSingleVideo ? getRenderableMediaUri(mediaList[0]) : undefined,
+          backgroundVideoUri: singleVideoUri ? getRenderableMediaUri(singleVideoUri) : undefined,
+          videoFrame,
         });
 
-        if (!ok && (await Sharing.isAvailableAsync())) {
+        if (!ok && !hasSingleVideo && (await Sharing.isAvailableAsync())) {
           await Sharing.shareAsync(uri, { mimeType: "image/png", dialogTitle: "Share Post" });
         }
       } else {
@@ -385,6 +419,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
           ref={viewShotRef}
           post={post}
           variant={exportVariant}
+          videoAspect={videoAspect}
           linkPreviewOverride={enrichedLinkPreview}
         />
       )}
@@ -882,8 +917,12 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
                   <Video
                     ref={singleVideoRef}
                     source={{ uri: getRenderableMediaUri(mediaList[0]) }}
-                    style={{ width: "100%", aspectRatio: 1, borderRadius: 12 }}
-                    resizeMode={ResizeMode.COVER}
+                    style={{ width: "100%", aspectRatio: videoAspect || 1, borderRadius: 12, backgroundColor: "#000" }}
+                    resizeMode={videoAspect === 1 ? ResizeMode.COVER : ResizeMode.CONTAIN}
+                    onReadyForDisplay={({ naturalSize }) => {
+                      const aspect = postVideoAspect(naturalSize);
+                      if (aspect) setDetectedVideo({ uri: mediaList[0], aspect });
+                    }}
                     useNativeControls
                     isMuted={false}
                   />
@@ -928,7 +967,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
                         }}
                         source={{ uri: renderUri }}
                         style={{ width: "100%", aspectRatio: 1, borderRadius: 8 }}
-                        resizeMode={ResizeMode.COVER}
+                        resizeMode={ResizeMode.CONTAIN}
                         useNativeControls
                         isMuted={false}
                       />

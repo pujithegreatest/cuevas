@@ -25,6 +25,8 @@ import { getObjectionableContentMessage } from "../utils/contentSafety";
 import PostPhotoEditorModal from "./PostPhotoEditorModal";
 import MissionShareCard from "./MissionShareCard";
 import { useVideoLimits } from "../hooks/useVideoLimits";
+import { isPostVideo, postVideoAspect } from "../utils/postVideoLayout";
+import type { PostVideoUpload } from "../utils/uploadPostVideo";
 
 interface CreatePostModalProps {
   visible: boolean;
@@ -47,8 +49,8 @@ export default function CreatePostModal({
   const [editorIndex, setEditorIndex] = useState<number | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyLevel>("public");
   const [privacyFlash, setPrivacyFlash] = useState<string | null>(null);
-  const { postSeconds: POST_VIDEO_MAX_SECONDS } = useVideoLimits(visible);
-  const [videoLengths, setVideoLengths] = useState<Record<string, number>>({});
+  const { postSeconds: POST_VIDEO_MAX_SECONDS, portraitPosts } = useVideoLimits(visible);
+  const [videos, setVideos] = useState<Record<string, Partial<PostVideoUpload>>>({});
   const PICKER_VIDEO_QUALITY = 0.78;
   const PICKER_IMAGE_QUALITY = 0.82;
   const COMPRESSED_IMAGE_WIDTH = 1080;
@@ -158,14 +160,8 @@ export default function CreatePostModal({
     }
   };
 
-  const acceptPickedAssets = async (assets: ImagePicker.ImagePickerAsset[]) => {
+  const acceptPickedAssets = async (assets: ImagePicker.ImagePickerAsset[], camera = false) => {
     // Needed for iOS "ph://" video URIs to get a real file:// localUri
-    const mediaPerm = await MediaLibrary.requestPermissionsAsync();
-    if (!mediaPerm.granted) {
-      // We can still accept images, but videos often won't upload without localUri.
-      console.log("[PICKER] MediaLibrary permission not granted");
-    }
-
     const accepted: string[] = [];
 
     for (const asset of assets) {
@@ -183,8 +179,8 @@ export default function CreatePostModal({
       if (
         isVideo &&
         (uri.startsWith("ph://") || uri.startsWith("assets-library://")) &&
-        (asset as any).assetId &&
-        mediaPerm.granted
+        asset.assetId &&
+        (await MediaLibrary.requestPermissionsAsync()).granted
       ) {
         try {
           const info = await MediaLibrary.getAssetInfoAsync((asset as any).assetId);
@@ -252,15 +248,17 @@ export default function CreatePostModal({
         console.log("[PICKER] compressed", { from: uri, to: finalUri });
       }
 
-      accepted.push(
-        encodeMediaUri(
+      const encoded = encodeMediaUri(
           finalUri,
           finalName,
           finalMime,
           isVideo ? "video" : "image",
           isVideo ? "post-video" : "post-image"
-        )
-      );
+        );
+      if (isVideo) {
+        setVideos({ [encoded]: { camera, aspect: camera ? 1 : postVideoAspect(asset) } });
+      }
+      accepted.push(encoded);
     }
 
     return accepted;
@@ -286,6 +284,7 @@ export default function CreatePostModal({
       mediaTypes: ImagePicker.MediaTypeOptions.All,
       allowsMultipleSelection: false,
       allowsEditing: POST_VIDEO_MAX_SECONDS === 15,
+      videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
       quality: PICKER_VIDEO_QUALITY,
       selectionLimit: 1,
       videoMaxDuration: POST_VIDEO_MAX_SECONDS,
@@ -343,12 +342,13 @@ export default function CreatePostModal({
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.All,
       allowsEditing: true,
+      videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
       quality: PICKER_VIDEO_QUALITY,
       videoMaxDuration: POST_VIDEO_MAX_SECONDS,
     });
 
     if (!result.canceled) {
-      const accepted = await acceptPickedAssets(result.assets || []);
+      const accepted = await acceptPickedAssets(result.assets || [], true);
       if (accepted.length > 0) {
         setMedia([accepted[0]]);
         setSelectedAudio(null);
@@ -368,17 +368,23 @@ export default function CreatePostModal({
     if (!hasPostBody) {
       return;
     }
+    let video: PostVideoUpload | undefined;
     for (const encoded of media) {
-      const { kind, mime, uri } = parseMediaUri(encoded);
-      if (kind !== "video" && !mime?.startsWith("video/") && !/\.(mp4|mov|m4v|avi|webm)$/i.test(uri)) continue;
-      if (!videoLengths[encoded]) {
-        setErrorMsg("Could not read the video length yet. Wait for the preview or choose another file.");
+      if (!isPostVideo(encoded)) continue;
+      const details = videos[encoded];
+      if (!details?.durationMs || !details.aspect) {
+        setErrorMsg("Wait for the video preview to load, or choose another file.");
         return;
       }
-      if (videoLengths[encoded] > POST_VIDEO_MAX_SECONDS * 1000) {
+      if (details.durationMs > POST_VIDEO_MAX_SECONDS * 1000 + 100) {
         setErrorMsg(`Videos must be ${POST_VIDEO_MAX_SECONDS} seconds or less. Trim and try again.`);
         return;
       }
+      if (!details.camera && details.aspect < 0.99 && !portraitPosts) {
+        setErrorMsg("Portrait feed uploads require the extended video tier. Choose a landscape or square clip.");
+        return;
+      }
+      video = { ...details, camera: Boolean(details.camera), aspect: details.aspect, durationMs: details.durationMs };
     }
 
     const safetyMessage = getObjectionableContentMessage(content);
@@ -400,7 +406,7 @@ export default function CreatePostModal({
         linkPreview: linkPreview || undefined,
         missionShare: initialMissionShare || undefined,
         privacy,
-      });
+      }, video);
 
       setContent("");
       setMedia([]);
@@ -410,7 +416,8 @@ export default function CreatePostModal({
       onClose();
     } catch (e) {
       console.error("Create post error", e);
-      setErrorMsg("Could not publish the post. Please try again.");
+      setErrorMsg(video && e instanceof Error && /^(Could not (read|prepare|upload)|This video's|The video exceeds|Portrait feed|Sign in again)/.test(e.message)
+        ? e.message : "Could not publish the post. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -744,14 +751,18 @@ export default function CreatePostModal({
                       {isVideo ? (
                         <Video
                           source={{ uri: m.uri }}
-                          style={{ width: 96, height: 96, borderRadius: 8 }}
-                          resizeMode={ResizeMode.COVER}
+                          style={{ width: 96, aspectRatio: videos[encoded]?.aspect || 1, borderRadius: 8, backgroundColor: "#000" }}
+                          resizeMode={videos[encoded]?.camera ? ResizeMode.COVER : ResizeMode.CONTAIN}
+                          onReadyForDisplay={({ naturalSize }) => {
+                            const aspect = postVideoAspect(naturalSize);
+                            if (aspect) setVideos((old) => old[encoded]?.camera ? old : { ...old, [encoded]: { ...old[encoded], aspect } });
+                          }}
                           isMuted
                           shouldPlay={false}
                           onLoad={(status) => {
                             if (status.isLoaded && status.durationMillis) {
                               const duration = status.durationMillis;
-                              setVideoLengths((old) => ({ ...old, [encoded]: duration }));
+                              setVideos((old) => ({ ...old, [encoded]: { ...old[encoded], durationMs: duration } }));
                             }
                           }}
                         />

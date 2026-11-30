@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Video, ResizeMode } from "expo-av";
+import { isPostVideo, postVideoAspect, postVideoAspectHint } from "../utils/postVideoLayout";
 import { Ionicons } from "./Ionicons";
 import { useAppStore } from "../state/appStore";
 import { useFeedStore } from "../state/feedStore";
@@ -32,6 +33,18 @@ import {
 } from "../utils/privacy";
 import { normalizeHandle } from "../utils/handles";
 import { getObjectionableContentMessage } from "../utils/contentSafety";
+
+function CommentsPostVideo({ uri }: { uri: string }) {
+  const [detected, setDetected] = useState<number>();
+  const aspect = postVideoAspectHint(uri) || detected;
+  return <Video
+    source={{ uri: uri.split("#", 1)[0] }}
+    style={{ width: "100%", aspectRatio: aspect || 1, borderRadius: 14, backgroundColor: "#000" }}
+    resizeMode={aspect === 1 ? ResizeMode.COVER : ResizeMode.CONTAIN}
+    onReadyForDisplay={({ naturalSize }) => setDetected(postVideoAspect(naturalSize))}
+    useNativeControls
+  />;
+}
 
 interface CommentsModalProps {
   visible: boolean;
@@ -205,14 +218,6 @@ export default function CommentsModal({
     setReplyTo(null);
   };
 
-  const isVideoUri = (uri?: string) =>
-    !!uri &&
-    (/\.(mp4|mov|m4v|avi|webm)$/i.test(uri) ||
-      uri.includes("video.wixstatic.com/video/") ||
-      uri.includes("kind=video") ||
-      uri.includes("mime=video%2F") ||
-      uri.includes("mime=video/"));
-
   const header = useMemo(() => {
     if (!post) return null;
     const mediaUri = post.images?.[0];
@@ -257,13 +262,8 @@ export default function CommentsModal({
         </View>
 
         {mediaUri ? (
-          isVideoUri(mediaUri) ? (
-            <Video
-              source={{ uri: mediaUri }}
-              style={{ width: "100%", aspectRatio: 1, borderRadius: 14, backgroundColor: "#000" }}
-              resizeMode={ResizeMode.COVER}
-              useNativeControls
-            />
+          isPostVideo(mediaUri) ? (
+            <CommentsPostVideo key={mediaUri} uri={mediaUri} />
           ) : (
             <Image
               source={{ uri: mediaUri }}

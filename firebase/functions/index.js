@@ -18,6 +18,7 @@ admin.initializeApp();
 
 Object.assign(exports, require("./direct-messages"));
 Object.assign(exports, require("./community-push"));
+exports.postVideoUpload = require("./post-video-upload").postVideoUpload;
 
 setGlobalOptions({
   region: "us-central1",
@@ -52,7 +53,7 @@ function runFfmpeg(args, opts = {}) {
   });
 }
 
-async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64 }) {
+async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame }) {
   if (!ffmpegPath) throw new Error("ffmpeg binary not available");
   if (!/^https?:\/\//i.test(String(videoUrl || ""))) {
     throw new Error("videoUrl must be an http(s) URL");
@@ -68,9 +69,19 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64 }) {
   const outputPath = path.join(tmpDir, "output.mp4");
 
   try {
-    const bytes = await fetchToFile(videoUrl, inputVideoPath);
+    const stages = {};
+    const downloadStarted = Date.now();
+    const framed = videoFrame != null ? require("./post-video-share") : null;
+    const newFilter = framed ? framed.postVideoShareFilter(videoFrame) : null;
+    const bytes = framed ? await framed.fetchShareSource(videoUrl, inputVideoPath) : await fetchToFile(videoUrl, inputVideoPath);
+    stages.downloadMs = Date.now() - downloadStarted;
     if (bytes > 120 * 1024 * 1024) throw new Error("Source video is too large for story composition");
-    await fs.writeFile(overlayPath, overlay);
+    if (framed) {
+      const { outWidth, outHeight } = framed.postVideoShareFrame(videoFrame);
+      await sharp(overlay, { limitInputPixels: 12000000 }).resize(outWidth, outHeight, { fit: "fill" }).png().toFile(overlayPath);
+    } else {
+      await fs.writeFile(overlayPath, overlay);
+    }
 
     const sourceCanvasW = 1080;
     const outputW = 720;
@@ -95,14 +106,16 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64 }) {
       `[1:v]scale=${outputW}:${outputH}[overlay];` +
       `[framed][overlay]overlay=0:0:format=auto,fps=24,format=yuv420p[outv]`;
 
+    const encodeStarted = Date.now();
     await runFfmpeg([
       "-y",
+      ...(framed ? ["-protocol_whitelist", "file,pipe", "-f", "mov"] : []),
       "-i",
       inputVideoPath,
       "-i",
       overlayPath,
       "-filter_complex",
-      filter,
+      newFilter || filter,
       "-map",
       "[outv]",
       "-map",
@@ -135,6 +148,8 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64 }) {
       outputPath,
     ]);
 
+    stages.encodeMs = Date.now() - encodeStarted;
+    const storageStarted = Date.now();
     const bucket = admin.storage().bucket();
     const objectPath = `instagram-shares/cuevas-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.mp4`;
     const downloadToken = crypto.randomUUID();
@@ -151,6 +166,7 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64 }) {
     const expires = Date.now() + 60 * 60 * 1000;
     const encodedPath = encodeURIComponent(objectPath);
     const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodedPath}?alt=media&token=${downloadToken}`;
+    if (framed) console.info("[postVideoShare]", { bytes, ...stages, storageMs: Date.now() - storageStarted });
     return { url, storagePath: objectPath, expires };
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
@@ -1165,7 +1181,7 @@ exports.instagramStoryVideo = onRequest(
       if (!videoUrl) return json(res, 400, { success: false, error: "Missing videoUrl" });
       if (!overlayPngBase64) return json(res, 400, { success: false, error: "Missing overlayPngBase64" });
 
-      const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64 });
+      const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame: req.body?.videoFrame });
       return json(res, 200, { success: true, ...result });
     } catch (e) {
       console.error("[instagramStoryVideo]", e);

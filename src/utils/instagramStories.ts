@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as MediaLibrary from "expo-media-library";
 import Constants from "expo-constants";
 import RNShare, { Social } from "react-native-share";
+import type { PostVideoShareFrame } from "./postVideoLayout";
 
 const BACKEND_URL = "https://us-central1-ecothot-social-media.cloudfunctions.net";
 
@@ -16,6 +17,7 @@ type ShareToInstagramStoryOpts = {
   backgroundBottomColor?: string;
   /** Optional video to use as the Instagram Story background. */
   backgroundVideoUri?: string;
+  videoFrame?: PostVideoShareFrame;
   /** Optional debug tag for logs */
   debugTag?: string;
 };
@@ -66,17 +68,18 @@ async function prepareBackgroundVideoUri(videoUri: string, tag: string): Promise
   }
 }
 
-async function composeInstagramStoryVideo(
+export async function composeInstagramStoryVideo(
   videoUrl: string,
   overlayPngBase64: string,
-  tag: string
+  tag: string,
+  videoFrame?: ShareToInstagramStoryOpts["videoFrame"]
 ): Promise<string | undefined> {
   try {
     console.log(tag, "requesting Firebase video composition");
     const response = await fetch(`${BACKEND_URL}/instagramStoryVideo`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ videoUrl, overlayPngBase64 }),
+      body: JSON.stringify({ videoUrl, overlayPngBase64, videoFrame }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data?.success || !data?.url) {
@@ -161,14 +164,15 @@ export async function sharePngUriToInstagramStory(
       attributionURL: opts.attributionURL || "https://www.ecothot.com/",
     };
     if (opts.backgroundVideoUri) {
-      const composedVideoUrl = await composeInstagramStoryVideo(opts.backgroundVideoUri, base64, tag);
+      const composedVideoUrl = await composeInstagramStoryVideo(opts.backgroundVideoUri, base64, tag, opts.videoFrame);
       const preparedVideo = composedVideoUrl
         ? await prepareBackgroundVideoUri(composedVideoUrl, tag)
         : undefined;
       if (preparedVideo) {
         shareOptions.backgroundVideo = preparedVideo;
       } else {
-        shareOptions.backgroundImage = dataUrl;
+        Alert.alert("Video not ready", "Could not prepare the post video for Instagram. Try again.");
+        return false;
       }
     } else {
       shareOptions.backgroundImage = dataUrl;
