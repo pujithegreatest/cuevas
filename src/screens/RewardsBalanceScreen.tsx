@@ -13,6 +13,7 @@ import { sharePngUriToInstagramStory } from "../utils/instagramStories";
 import { addRewardsCardToWallet } from "../utils/walletAdd";
 import { QRCodeDisplay } from "../components/QRCodeDisplay";
 import { RewardsMediaGallery } from "../components/RewardsMediaGallery";
+import { CuevasShareFooter } from "../components/CuevasShareFooter";
 import { fetchCuevasLeaderboard } from "../api/cuevas-leaderboard";
 import type { CuevasLeaderboardEntry } from "../api/cuevas-leaderboard";
 import { deriveHandle } from "../utils/handles";
@@ -497,16 +498,15 @@ export default function RewardsBalanceScreen({ navigation }: Props) {
             </Text>
 
             {/* Footer */}
-            <Text
-              style={{
+            <CuevasShareFooter
+              coinSize={24}
+              style={{ marginTop: 40 }}
+              textStyle={{
                 fontFamily: "Courier New",
                 fontSize: 24,
                 color: isDarkMode ? "#06A7A1" : "#3D3737",
-                marginTop: 40,
               }}
-            >
-              tools by ecothot
-            </Text>
+            />
           </View>
           </LinearGradient>
         </ViewShot>

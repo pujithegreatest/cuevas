@@ -2,21 +2,24 @@ import React, { forwardRef, useState } from "react";
 import { View, Text } from "react-native";
 import { Image } from "expo-image";
 import ViewShot from "react-native-view-shot";
+import { CuevasShareFooter } from "./CuevasShareFooter";
 import { Post } from "../types/feed";
 import { completeLinkPreview, formatRelativeTime } from "../utils/linkPreview";
-
 import { postVideoShareLayout, isPostVideo } from "../utils/postVideoLayout";
+
 interface Props {
   post: Post;
   variant?: "default" | "instagramVideoOverlay" | "videoOverlay";
   linkPreviewOverride?: Post["linkPreview"] | null;
-}
   videoAspect?: number;
+}
 
 const STORY_BG = "#081920";
 const STORY_SCANLINE = "rgba(207,239,236,0.08)";
 const STORY_SCANLINE_STEP = 10;
 const STORY_SCANLINE_HEIGHT = 2;
+const footerPosition = { position: "absolute", bottom: 60, left: 0, right: 0 } as const;
+const footerText = { color: "white", fontSize: 28, fontWeight: "600" } as const;
 
 const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard(
   { post, variant = "default", linkPreviewOverride, videoAspect = 1 },
@@ -207,20 +210,7 @@ const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard
             <View style={{ position: "absolute", left: cardX, top: cardBottom - 46, width: borderW, height: 46, backgroundColor: "#E8F1F2", borderBottomLeftRadius: 28 }} />
             <View style={{ position: "absolute", left: cardX + cardW - borderW, top: cardBottom - 46, width: borderW, height: 46, backgroundColor: "#E8F1F2", borderBottomRightRadius: 28 }} />
 
-            <Text
-              style={{
-                color: "white",
-                fontSize: 28,
-                fontWeight: "600",
-                textAlign: "center",
-                position: "absolute",
-                bottom: 60,
-                left: 0,
-                right: 0,
-              }}
-            >
-              tools by ecothot
-            </Text>
+            <CuevasShareFooter coinSize={28} style={footerPosition} textStyle={footerText} />
           </View>
         </ViewShot>
       </View>
@@ -337,20 +327,7 @@ const PostShareableCard = forwardRef<ViewShot, Props>(function PostShareableCard
             )}
           </View>
 
-          <Text
-            style={{
-              color: "white",
-              fontSize: 28,
-              fontWeight: "600",
-              textAlign: "center",
-              position: "absolute",
-              bottom: 60,
-              left: 0,
-              right: 0,
-            }}
-          >
-            tools by ecothot
-          </Text>
+          <CuevasShareFooter coinSize={28} style={footerPosition} textStyle={footerText} />
         </View>
       </ViewShot>
     </View>
