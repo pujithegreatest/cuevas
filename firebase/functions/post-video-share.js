@@ -18,8 +18,14 @@ function postVideoShareFrame(frame) {
 }
 
 const GIF_SHARE_SECONDS = 8;
+const VIDEO_SHARE_SECONDS = 28;
 const SHARE_FPS = 24;
 const GIF_SHARE_INPUT_ARGS = ["-ignore_loop", "1", "-f", "gif"];
+
+function postShareTimingArgs(gif) {
+  // Short audio should not cut the video short.
+  return ["-t", String(gif ? GIF_SHARE_SECONDS : VIDEO_SHARE_SECONDS), ...(!gif ? ["-af", "apad"] : []), "-shortest"];
+}
 
 function postVideoShareFilter(frame, gif = false) {
   const { left, top, w, h, outWidth, outHeight } = postVideoShareFrame(frame);
@@ -88,4 +94,4 @@ function needsLandscapeShareTier(frame) {
     (Number.isSafeInteger(frame?.width) && Number.isSafeInteger(frame?.height) && frame.width > frame.height * 1.01 + 1);
 }
 
-module.exports = { postVideoShareFilter, postVideoShareFrame, postShareSource, fetchShareSource, needsLandscapeShareTier, validatePostGif, GIF_SHARE_INPUT_ARGS, GIF_SHARE_SECONDS };
+module.exports = { postVideoShareFilter, postVideoShareFrame, postShareSource, fetchShareSource, needsLandscapeShareTier, validatePostGif, GIF_SHARE_INPUT_ARGS, VIDEO_SHARE_SECONDS, postShareTimingArgs };

@@ -73,7 +73,8 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
   try {
     const stages = {};
     const downloadStarted = Date.now();
-    const framed = videoFrame != null ? require("./post-video-share") : null;
+    const share = require("./post-video-share");
+    const framed = videoFrame != null ? share : null;
     const newFilter = framed ? framed.postVideoShareFilter(videoFrame, gif) : null;
     const bytes = framed ? await framed.fetchShareSource(videoUrl, inputVideoPath, gif) : await fetchToFile(videoUrl, inputVideoPath);
     if (gif) await framed.validatePostGif(inputVideoPath);
@@ -101,11 +102,11 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
     const mediaH = Math.round((860 - borderW) * scale);
 
     const filter =
-      `color=c=0x081920:s=${outputW}x${outputH}:d=15,` +
+      `color=c=0x081920:s=${outputW}x${outputH}:d=${share.VIDEO_SHARE_SECONDS},` +
       `drawgrid=w=iw:h=7:t=1:c=0xCFEFEC@0.08[base];` +
       `[0:v]scale=${mediaW}:${mediaH}:force_original_aspect_ratio=increase,` +
       `crop=${mediaW}:${mediaH},setsar=1[vid];` +
-      `[base][vid]overlay=${mediaX}:${mediaY}[framed];` +
+      `[base][vid]overlay=${mediaX}:${mediaY}:shortest=1[framed];` +
       `[1:v]scale=${outputW}:${outputH}[overlay];` +
       `[framed][overlay]overlay=0:0:format=auto,fps=24,format=yuv420p[outv]`;
 
@@ -123,9 +124,7 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
       "[outv]",
       "-map",
       "0:a?",
-      "-t",
-      gif ? String(framed.GIF_SHARE_SECONDS) : "15",
-      "-shortest",
+      ...share.postShareTimingArgs(gif),
       "-c:v",
       "libx264",
       "-preset",

@@ -10,6 +10,7 @@ const { preparePostVideo } = require("./post-video-upload");
 const {
   postVideoShareFrame, postVideoShareFilter, postShareSource, fetchShareSource,
   needsLandscapeShareTier, validatePostGif, GIF_SHARE_INPUT_ARGS,
+  postShareTimingArgs,
 } = require("./post-video-share");
 
 let dir;
@@ -54,6 +55,7 @@ test("share card keeps both edges of a landscape video in the portrait export", 
     .png().toFile(png);
   const raw = ff("-f", "lavfi", "-i", "color=red:s=640x360:d=1,drawbox=x=320:y=0:w=320:h=360:color=blue:t=fill",
     "-i", png, "-filter_complex", postVideoShareFilter(frame), "-map", "[outv]",
+    "-map", "0:a?", ...postShareTimingArgs(false),
     "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-");
   assert.equal(raw.length, 720 * 1280 * 3);
   const offset = (x, y) => (y * 720 + x) * 3;
@@ -77,6 +79,24 @@ test("GIF sharing accepts original Wix attachments, not arbitrary hosts or other
   const still = file("still.gif");
   await sharp({ create: { width: 64, height: 64, channels: 3, background: "#00bbff" } }).jpeg().toFile(still);
   await assert.rejects(validatePostGif(still), /not a GIF/);
+});
+
+test("video card exports keep 28 seconds even when the audio track is shorter", async () => {
+  const frame = { x: 168, y: 670, width: 744, height: 744 };
+  const overlay = file("timing-overlay.png");
+  const { outWidth, outHeight } = postVideoShareFrame(frame);
+  await sharp({ create: { width: outWidth, height: outHeight, channels: 4, background: "#00000000" } }).png().toFile(overlay);
+  const source = file("thirty-seconds.mp4");
+  ff("-f", "lavfi", "-i", "color=teal:s=120x120:r=24:d=30", "-f", "lavfi",
+    "-i", "sine=frequency=440:duration=1", "-c:v", "libx264", "-c:a", "aac", source);
+  const output = file("twenty-eight-seconds.mp4");
+  ff("-i", source, "-i", overlay, "-filter_complex", postVideoShareFilter(frame),
+    "-map", "[outv]", "-map", "0:a?", ...postShareTimingArgs(false),
+    "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", output);
+  const frames = ff("-i", output, "-map", "0:v", "-f", "framemd5", "-").toString().split("\n");
+  const frameCount = frames.filter((line) => /^0,/.test(line)).length;
+  assert.ok(frameCount >= 28 * 24 - 1 && frameCount <= 28 * 24, `expected 28s within one frame, got ${frameCount} frames`);
+  assert.deepEqual(postShareTimingArgs(true), ["-t", "8", "-shortest"]);
 });
 
 test("animated GIF frames repeat inside both light and dark portrait Story cards", async () => {
