@@ -18,6 +18,7 @@ type ShareToInstagramStoryOpts = {
   /** Optional video to use as the Instagram Story background. */
   backgroundVideoUri?: string;
   videoFrame?: PostVideoShareFrame;
+  accountToken?: string;
   /** Optional debug tag for logs */
   debugTag?: string;
 };
@@ -165,7 +166,7 @@ export async function sharePngUriToInstagramStory(
       attributionURL: opts.attributionURL || "https://www.ecothot.com/",
     };
     if (opts.backgroundVideoUri) {
-      const composedVideoUrl = await composeInstagramStoryVideo(opts.backgroundVideoUri, base64, tag, opts.videoFrame);
+      const composedVideoUrl = await composeInstagramStoryVideo(opts.backgroundVideoUri, base64, tag, opts.videoFrame, opts.accountToken);
       const preparedVideo = composedVideoUrl
         ? await prepareBackgroundVideoUri(composedVideoUrl, tag)
         : undefined;

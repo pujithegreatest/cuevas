@@ -46,4 +46,10 @@ async function fetchShareSource(input, file) {
   return bytes;
 }
 
-module.exports = { postVideoShareFilter, postVideoShareFrame, fetchShareSource };
+function needsLandscapeShareTier(frame) {
+  // Layout rounds the opening to whole pixels before sending it.
+  return frame?.canvas === "landscape" ||
+    (Number.isSafeInteger(frame?.width) && Number.isSafeInteger(frame?.height) && frame.width > frame.height * 1.01 + 1);
+}
+
+module.exports = { postVideoShareFilter, postVideoShareFrame, fetchShareSource, needsLandscapeShareTier };

@@ -1183,10 +1183,10 @@ exports.instagramStoryVideo = onRequest(
       if (!overlayPngBase64) return json(res, 400, { success: false, error: "Missing overlayPngBase64" });
 
       const videoFrame = body.videoFrame;
-      if (videoFrame?.canvas === "landscape") {
+      if (require("./post-video-share").needsLandscapeShareTier(videoFrame)) {
         const account = await verifyVideoAccount(req);
         if (!hasExtendedVideoTier(account?.uid)) {
-          return json(res, account ? 403 : 401, { success: false, error: "Landscape share cards require the extended video tier." });
+          return json(res, account ? 403 : 401, { success: false, error: "Widescreen share framing requires the extended video tier." });
         }
       }
       const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame });

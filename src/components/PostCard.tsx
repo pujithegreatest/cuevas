@@ -104,7 +104,6 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
   const [detectedVideo, setDetectedVideo] = useState<{ uri: string; aspect: number }>();
   const videoAspect = postVideoAspectHint(singleVideoUri) ||
     (singleVideoUri && detectedVideo?.uri === singleVideoUri ? detectedVideo.aspect : undefined);
-  const videoFrame = videoAspect ? postVideoShareLayout(videoAspect, !!post.content).video : undefined;
 
   const openVideoFullscreen = async (videoRef?: any) => {
     try {
@@ -207,6 +206,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
   const [isCapturing, setIsCapturing] = useState(false);
   const [exportMounted, setExportMounted] = useState(false);
   const [exportVariant, setExportVariant] = useState<"default" | "instagramVideoOverlay" | "videoOverlay">("default");
+  const [exportVideoAspect, setExportVideoAspect] = useState<number>();
   const [viewerUri, setViewerUri] = useState<string | null>(null);
   const [exportImgAspect, setExportImgAspect] = useState<number | null>(null);
   const [feedImgAspect, setFeedImgAspect] = useState<number | null>(null);
@@ -297,6 +297,16 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
     return preview;
   };
 
+  const prepareVideoShare = async (aspect: number, story: boolean) => {
+    const landscape = isLandscapePostVideo(aspect);
+    const token = landscape ? await landscapeVideoShareToken(userEmail) : undefined;
+    const standardFrame = landscape && !token;
+    const centerAspect = standardFrame ? 1 : aspect;
+    setExportVideoAspect(centerAspect);
+    setExportVariant(story || standardFrame ? "instagramVideoOverlay" : "videoOverlay");
+    return { token, videoFrame: postVideoShareLayout(centerAspect, !!post.content, story || standardFrame).video };
+  };
+
   const handleShare = async () => {
     if (singleVideoUri) {
       if (!videoAspect) {
@@ -305,11 +315,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
       }
       setIsCapturing(true);
       try {
-        const landscape = isLandscapePostVideo(videoAspect);
-        const token = landscape ? await landscapeVideoShareToken(userEmail) : undefined;
-        const standardFrame = landscape && !token;
-        const shareFrame = postVideoShareLayout(videoAspect, !!post.content, standardFrame).video;
-        setExportVariant(standardFrame ? "instagramVideoOverlay" : "videoOverlay");
+        const { token, videoFrame } = await prepareVideoShare(videoAspect, false);
         setExportMounted(true);
         await waitForRef();
         await new Promise((resolve) => setTimeout(resolve, 600));
@@ -317,7 +323,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
         if (!overlay) throw new Error("Missing share card");
         setExportMounted(false);
         const base64 = await FileSystem.readAsStringAsync(overlay, { encoding: FileSystem.EncodingType.Base64 });
-        const url = await composeInstagramStoryVideo(getRenderableMediaUri(singleVideoUri), base64, "[POST]", shareFrame, token);
+        const url = await composeInstagramStoryVideo(getRenderableMediaUri(singleVideoUri), base64, "[POST]", videoFrame, token);
         if (!url || !(await Sharing.isAvailableAsync())) throw new Error("Video sharing unavailable");
         const download = await FileSystem.downloadAsync(url, FileSystem.cacheDirectory + `cuevas-share-${Date.now()}.mp4`);
         if (download.status !== 200) throw new Error("Video download failed");
@@ -367,13 +373,14 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
   const handleShareToInstagramStory = async () => {
     try {
       const hasSingleVideo = !!singleVideoUri;
-      if (hasSingleVideo && !videoFrame) {
+      if (hasSingleVideo && !videoAspect) {
         Alert.alert("Video not ready", "Wait for the video preview to load before sharing it.");
         return;
       }
       await prepareShareLinkPreview();
       setIsCapturing(true);
-      setExportVariant(hasSingleVideo ? "instagramVideoOverlay" : "default");
+      const share = hasSingleVideo && videoAspect ? await prepareVideoShare(videoAspect, true) : undefined;
+      if (!share) setExportVariant("default");
       setExportMounted(true);
       await waitForRef();
       await new Promise((resolve) => setTimeout(resolve, 600));
@@ -387,7 +394,8 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
           debugTag: "POST",
           attributionURL: "https://www.ecothot.com/",
           backgroundVideoUri: singleVideoUri ? getRenderableMediaUri(singleVideoUri) : undefined,
-          videoFrame,
+          videoFrame: share?.videoFrame,
+          accountToken: share?.token,
         });
 
         if (!ok && !hasSingleVideo && (await Sharing.isAvailableAsync())) {
@@ -423,7 +431,7 @@ function PostCardImpl({ post, onLike, onComment, onDelete, onAuthorPress }: Post
           ref={viewShotRef}
           post={post}
           variant={exportVariant}
-          videoAspect={videoAspect}
+          videoAspect={exportVideoAspect}
           linkPreviewOverride={enrichedLinkPreview}
         />
       )}

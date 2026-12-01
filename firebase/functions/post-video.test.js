@@ -7,7 +7,7 @@ const path = require("node:path");
 const sharp = require("sharp");
 const ffmpeg = require("ffmpeg-static");
 const { preparePostVideo } = require("./post-video-upload");
-const { postVideoShareFrame, postVideoShareFilter, fetchShareSource } = require("./post-video-share");
+const { postVideoShareFrame, postVideoShareFilter, fetchShareSource, needsLandscapeShareTier } = require("./post-video-share");
 
 let dir;
 const file = (name) => path.join(dir, name);
@@ -41,6 +41,10 @@ test("standard accounts can upload rotated portrait video and camera recordings 
 test("share card keeps both edges of a landscape video in the portrait export", async () => {
   const frame = { x: 168, y: 800, width: 744, height: 419 };
   const { left, top, w, h } = postVideoShareFrame(frame);
+  assert.equal(needsLandscapeShareTier(frame), true);
+  assert.equal(needsLandscapeShareTier({ ...frame, height: frame.width }), false);
+  assert.equal(needsLandscapeShareTier({ ...frame, width: 419, height: 744 }), false);
+  assert.equal(needsLandscapeShareTier(), false);
   const png = file("overlay.png");
   await sharp({ create: { width: 720, height: 1280, channels: 4, background: "#123456" } })
     .composite([{ input: Buffer.alloc(w * h * 4, 255), raw: { width: w, height: h, channels: 4 }, left, top, blend: "dest-out" }])
