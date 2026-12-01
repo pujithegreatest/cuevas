@@ -482,6 +482,8 @@ async function uploadOne(uri: string): Promise<string> {
       ? "image/heif"
       : ext === "png"
       ? "image/png"
+      : ext === "gif"
+      ? "image/gif"
       : "image/jpeg";
 
   const mime =
@@ -498,7 +500,7 @@ async function uploadOne(uri: string): Promise<string> {
   const filename = rawName.includes(".")
     ? rawName
     : `${rawName}.${
-        mime === "video/quicktime" ? "mov" : mime.startsWith("video/") ? "mp4" : mime === "audio/mpeg" ? "mp3" : mime.startsWith("audio/") ? "m4a" : mime === "image/png" ? "png" : "jpg"
+        mime === "video/quicktime" ? "mov" : mime.startsWith("video/") ? "mp4" : mime === "audio/mpeg" ? "mp3" : mime.startsWith("audio/") ? "m4a" : mime === "image/png" ? "png" : mime === "image/gif" ? "gif" : "jpg"
       }`;
 
   console.log("[UPLOAD_ONE] inferred", { filename, mime, providedKind, providedMime, providedName, providedDestination });

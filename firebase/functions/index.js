@@ -54,7 +54,7 @@ function runFfmpeg(args, opts = {}) {
   });
 }
 
-async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame }) {
+async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame, sourceKind }) {
   if (!ffmpegPath) throw new Error("ffmpeg binary not available");
   if (!/^https?:\/\//i.test(String(videoUrl || ""))) {
     throw new Error("videoUrl must be an http(s) URL");
@@ -65,7 +65,8 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
   if (overlay.length > 8 * 1024 * 1024) throw new Error("overlayPngBase64 is too large");
 
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "cuevas-ig-"));
-  const inputVideoPath = path.join(tmpDir, "input.mp4");
+  const gif = sourceKind === "gif";
+  const inputVideoPath = path.join(tmpDir, gif ? "input.gif" : "input.mp4");
   const overlayPath = path.join(tmpDir, "overlay.png");
   const outputPath = path.join(tmpDir, "output.mp4");
 
@@ -73,8 +74,9 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
     const stages = {};
     const downloadStarted = Date.now();
     const framed = videoFrame != null ? require("./post-video-share") : null;
-    const newFilter = framed ? framed.postVideoShareFilter(videoFrame) : null;
-    const bytes = framed ? await framed.fetchShareSource(videoUrl, inputVideoPath) : await fetchToFile(videoUrl, inputVideoPath);
+    const newFilter = framed ? framed.postVideoShareFilter(videoFrame, gif) : null;
+    const bytes = framed ? await framed.fetchShareSource(videoUrl, inputVideoPath, gif) : await fetchToFile(videoUrl, inputVideoPath);
+    if (gif) await framed.validatePostGif(inputVideoPath);
     stages.downloadMs = Date.now() - downloadStarted;
     if (bytes > 120 * 1024 * 1024) throw new Error("Source video is too large for story composition");
     if (framed) {
@@ -110,7 +112,7 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
     const encodeStarted = Date.now();
     await runFfmpeg([
       "-y",
-      ...(framed ? ["-protocol_whitelist", "file,pipe", "-f", "mov"] : []),
+      ...(framed ? ["-protocol_whitelist", "file,pipe", ...(gif ? framed.GIF_SHARE_INPUT_ARGS : ["-f", "mov"])] : []),
       "-i",
       inputVideoPath,
       "-i",
@@ -122,7 +124,7 @@ async function composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFra
       "-map",
       "0:a?",
       "-t",
-      "15",
+      gif ? String(framed.GIF_SHARE_SECONDS) : "15",
       "-shortest",
       "-c:v",
       "libx264",
@@ -1184,13 +1186,17 @@ exports.instagramStoryVideo = onRequest(
       if (!overlayPngBase64) return json(res, 400, { success: false, error: "Missing overlayPngBase64" });
 
       const videoFrame = body.videoFrame;
-      if (require("./post-video-share").needsLandscapeShareTier(videoFrame)) {
+      const sourceKind = body.sourceKind;
+      if (sourceKind !== undefined && (sourceKind !== "gif" || !videoFrame || videoFrame.canvas !== undefined)) {
+        return json(res, 400, { success: false, error: "GIFs require a portrait share card." });
+      }
+      if (sourceKind !== "gif" && require("./post-video-share").needsLandscapeShareTier(videoFrame)) {
         const account = await verifyVideoAccount(req);
         if (!hasExtendedVideoTier(account?.uid)) {
           return json(res, account ? 403 : 401, { success: false, error: "Widescreen share framing requires the extended video tier." });
         }
       }
-      const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame });
+      const result = await composeInstagramStoryVideo({ videoUrl, overlayPngBase64, videoFrame, sourceKind });
       return json(res, 200, { success: true, ...result });
     } catch (e) {
       console.error("[instagramStoryVideo]", e);

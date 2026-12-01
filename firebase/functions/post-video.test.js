@@ -7,7 +7,10 @@ const path = require("node:path");
 const sharp = require("sharp");
 const ffmpeg = require("ffmpeg-static");
 const { preparePostVideo } = require("./post-video-upload");
-const { postVideoShareFrame, postVideoShareFilter, fetchShareSource, needsLandscapeShareTier } = require("./post-video-share");
+const {
+  postVideoShareFrame, postVideoShareFilter, postShareSource, fetchShareSource,
+  needsLandscapeShareTier, validatePostGif, GIF_SHARE_INPUT_ARGS,
+} = require("./post-video-share");
 
 let dir;
 const file = (name) => path.join(dir, name);
@@ -61,4 +64,47 @@ test("share card keeps both edges of a landscape video in the portrait export", 
   assert.match(postVideoShareFilter({ x: 384, y: 300, width: 1152, height: 648, canvas: "landscape" }), /pad=1280:720:/);
   assert.match(postVideoShareFilter({ x: 210, y: 300, width: 648, height: 648, canvas: "square" }), /pad=720:720:/);
   await assert.rejects(fetchShareSource("http://example.com/video/file.mp4", file("no")), /Unsupported/);
+});
+
+test("GIF sharing accepts original Wix attachments, not arbitrary hosts or other media formats", async () => {
+  assert.equal(postShareSource("https://static.wixstatic.com/media/example_123~mv2.gif", true).hostname, "static.wixstatic.com");
+  for (const uri of [
+    "http://static.wixstatic.com/media/example.gif",
+    "https://example.com/media/example.gif",
+    "https://static.wixstatic.com/media/example.jpg",
+    "https://static.wixstatic.com/media/example.gif/v1/fill/preview.jpg",
+  ]) assert.throws(() => postShareSource(uri, true), /Unsupported/);
+  const still = file("still.gif");
+  await sharp({ create: { width: 64, height: 64, channels: 3, background: "#00bbff" } }).jpeg().toFile(still);
+  await assert.rejects(validatePostGif(still), /not a GIF/);
+});
+
+test("animated GIF frames repeat inside both light and dark portrait Story cards", async () => {
+  const gif = file("two-colors.gif");
+  ff("-f", "lavfi", "-i", "color=red:s=160x90:r=2:d=1,drawbox=w=iw:h=ih:color=blue:t=fill:enable='gte(t,0.5)'",
+    "-loop", "-1", gif);
+  await validatePostGif(gif);
+  for (const [theme, matteColor] of [["light", "#FBFFFE"], ["dark", "#132B34"]]) {
+    const frame = { x: 168, y: 800, width: 744, height: 480, matteColor };
+    const { left, top, w, h, outWidth, outHeight } = postVideoShareFrame(frame);
+    const overlay = file(theme + ".png");
+    await sharp({ create: { width: outWidth, height: outHeight, channels: 4, background: matteColor } })
+      .composite([{ input: Buffer.alloc(w * h * 4, 255), raw: { width: w, height: h, channels: 4 }, left, top, blend: "dest-out" }])
+      .png().toFile(overlay);
+    const output = file(theme + ".mp4");
+    ff(...GIF_SHARE_INPUT_ARGS, "-i", gif, "-i", overlay, "-filter_complex", postVideoShareFilter(frame, true),
+      "-map", "[outv]", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", output);
+    const offset = (x, y) => (y * outWidth + x) * 3;
+    const mediaOffset = offset(left + w / 2, top + h / 2);
+    let rgb;
+    for (const [time, channel] of [["0.15", 0], ["0.65", 2], ["1.15", 0]]) {
+      rgb = ff("-ss", time, "-i", output, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-");
+      assert.equal(rgb.length, outWidth * outHeight * 3);
+      assert.ok(rgb[mediaOffset + channel] > 160, `${theme} ${time}: ${rgb.subarray(mediaOffset, mediaOffset + 3)}`);
+    }
+    const matteOffset = offset(left + w / 2, top + 4);
+    const inRange = theme === "light" ? (value) => value > 225 : (value) => value < 70;
+    assert.ok(inRange(rgb[offset(40, 40)]), "card color");
+    assert.ok(inRange(rgb[matteOffset]), "letterbox color");
+  }
 });

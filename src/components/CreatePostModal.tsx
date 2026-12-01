@@ -26,6 +26,7 @@ import PostPhotoEditorModal from "./PostPhotoEditorModal";
 import MissionShareCard from "./MissionShareCard";
 import { useVideoLimits } from "../hooks/useVideoLimits";
 import { isLandscapePostVideo, isPostVideo, postVideoAspect } from "../utils/postVideoLayout";
+import { isPostGif } from "../utils/postGif";
 import type { PostVideoUpload } from "../utils/uploadPostVideo";
 
 interface CreatePostModalProps {
@@ -208,8 +209,9 @@ export default function CreatePostModal({
           ? "video/x-m4v"
           : "video/mp4";
 
+      const isGif = !isVideo && [pickerMime, pickerName, uri].some(isPostGif);
       const inferredMime =
-        pickerMime ||
+        (isGif ? "image/gif" : pickerMime) ||
         (isVideo
           ? inferredVideoMime
           : pickerName?.toLowerCase().endsWith(".png")
@@ -217,7 +219,7 @@ export default function CreatePostModal({
           : "image/jpeg");
 
       const inferredName =
-        pickerName ||
+        (isGif ? (isPostGif(pickerName) ? pickerName! : `image-${Date.now()}.gif`) : pickerName) ||
         (isVideo
           ? `video-${Date.now()}.${inferredMime === "video/quicktime" ? "mov" : "mp4"}`
           : inferredMime === "image/png"
@@ -240,7 +242,7 @@ export default function CreatePostModal({
       let finalName = inferredName;
       let finalMime = inferredMime;
 
-      if (!isVideo) {
+      if (!isVideo && !isGif) {
         const compressed = await compressImage(uri);
         finalUri = compressed.uri;
         finalName = compressed.name;
@@ -277,15 +279,15 @@ export default function CreatePostModal({
     }
   };
 
-  const handlePickMedia = async () => {
+  const handlePickMedia = async (video: boolean) => {
     setErrorMsg(null);
     const result = await ImagePicker.launchImageLibraryAsync({
-      // Using MediaTypeOptions for widest compatibility; warnings are cosmetic
-      mediaTypes: ImagePicker.MediaTypeOptions.All,
+      mediaTypes: video ? ["videos"] : ["images"],
       allowsMultipleSelection: false,
-      allowsEditing: POST_VIDEO_MAX_SECONDS === 15,
+      allowsEditing: video && POST_VIDEO_MAX_SECONDS === 15,
       videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
-      quality: PICKER_VIDEO_QUALITY,
+      // Android's picker otherwise returns a still image for an animated GIF.
+      quality: video ? PICKER_VIDEO_QUALITY : 1,
       selectionLimit: 1,
       videoMaxDuration: POST_VIDEO_MAX_SECONDS,
     });
@@ -779,7 +781,7 @@ export default function CreatePostModal({
                     >
                       <Ionicons name="close" size={16} color="white" />
                     </Pressable>
-                    {!isVideo && (
+                    {!isVideo && !isPostGif(encoded) && (
                       <Pressable
                         onPress={() => {
                           setEditorImageUri(m.uri);
@@ -843,12 +845,15 @@ export default function CreatePostModal({
                 }}
               >
                 <View className="flex-row items-center">
-                  <Pressable onPress={handlePickMedia} className="mr-5">
+                  <Pressable onPress={() => handlePickMedia(false)} accessibilityLabel="Choose a photo or GIF" className="mr-5">
                     <Ionicons
                       name="image-outline"
                       size={24}
                       color={isDarkMode ? "#06A7A1" : "#06A7A1"}
                     />
+                  </Pressable>
+                  <Pressable onPress={() => handlePickMedia(true)} accessibilityLabel="Choose a video" className="mr-5">
+                    <Ionicons name="videocam-outline" size={24} color="#06A7A1" />
                   </Pressable>
                   <Pressable onPress={handleOpenCamera}>
                     <Ionicons

@@ -36,7 +36,7 @@ export function withPostVideoAspect(uri: string, aspect: number | undefined) {
   return base + "#" + params.toString();
 }
 
-export type PostVideoShareFrame = { x: number; y: number; width: number; height: number; canvas?: "square" | "landscape" };
+export type PostVideoShareFrame = { x: number; y: number; width: number; height: number; canvas?: "square" | "landscape"; matteColor?: string };
 
 export function postVideoShareLayout(aspect: number, hasCaption: boolean, instagram = true) {
   const ratio = validAspect(aspect) ?? 1;

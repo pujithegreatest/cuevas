@@ -17,6 +17,7 @@ type ShareToInstagramStoryOpts = {
   backgroundBottomColor?: string;
   /** Optional video to use as the Instagram Story background. */
   backgroundVideoUri?: string;
+  sourceKind?: "gif";
   videoFrame?: PostVideoShareFrame;
   accountToken?: string;
   /** Optional debug tag for logs */
@@ -74,14 +75,15 @@ export async function composeInstagramStoryVideo(
   overlayPngBase64: string,
   tag: string,
   videoFrame?: ShareToInstagramStoryOpts["videoFrame"],
-  accountToken?: string
+  accountToken?: string,
+  sourceKind?: ShareToInstagramStoryOpts["sourceKind"]
 ): Promise<string | undefined> {
   try {
     console.log(tag, "requesting Firebase video composition");
     const response = await fetch(`${BACKEND_URL}/instagramStoryVideo`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(accountToken ? { Authorization: "Bearer " + accountToken } : {}) },
-      body: JSON.stringify({ videoUrl, overlayPngBase64, videoFrame }),
+      body: JSON.stringify({ videoUrl, overlayPngBase64, videoFrame, sourceKind }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data?.success || !data?.url) {
@@ -166,14 +168,15 @@ export async function sharePngUriToInstagramStory(
       attributionURL: opts.attributionURL || "https://www.ecothot.com/",
     };
     if (opts.backgroundVideoUri) {
-      const composedVideoUrl = await composeInstagramStoryVideo(opts.backgroundVideoUri, base64, tag, opts.videoFrame, opts.accountToken);
+      const composedVideoUrl = await composeInstagramStoryVideo(opts.backgroundVideoUri, base64, tag, opts.videoFrame, opts.accountToken, opts.sourceKind);
       const preparedVideo = composedVideoUrl
         ? await prepareBackgroundVideoUri(composedVideoUrl, tag)
         : undefined;
       if (preparedVideo) {
         shareOptions.backgroundVideo = preparedVideo;
       } else {
-        Alert.alert("Video not ready", "Could not prepare the post video for Instagram. Try again.");
+        const media = opts.sourceKind === "gif" ? "GIF" : "video";
+        Alert.alert("Share not ready", `Could not prepare the ${media} for Instagram. Try again.`);
         return false;
       }
     } else {
