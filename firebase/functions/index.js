@@ -230,7 +230,8 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
     const durationMs = Math.max(500, Math.min(maxDurationMs, rawDurationMs));
     const filterId = normalizeStoryFilter(liveFilter);
     let tint = STORY_FILTER_TINTS[filterId];
-    const withArt = artVersion === 1 && filterId !== "none";
+    const versionedArt = artVersion === 1 || artVersion === 2;
+    const withArt = versionedArt && filterId !== "none";
     if (withArt) {
       // The reviewed Hologram recipe differs from the legacy encoder default.
       if (filterId === "hologram") tint = {color:"00E6D0",alpha:0.35};
@@ -254,12 +255,12 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
 
     const args = ["-y"];
     if (startMs > 0) args.push("-ss", toSeconds(startMs));
-    const art = withArt ? require("./story-video-art").artRecipe(filterId, !usePublishedVideoFilter, startMs, tint) : null;
+    const art = withArt ? require("./story-video-art").artRecipe(filterId, !usePublishedVideoFilter, startMs, tint, artVersion) : null;
     args.push("-i", inputVideoPath);
     if (art) args.push("-framerate", "30", "-i", art.asset);
     args.push(
       "-filter_complex",
-      art ? art.graph : artVersion === 1 && filterId === "none"
+      art ? art.graph : versionedArt && filterId === "none"
         ? "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p[outv]"
         : filter,
       "-map",
@@ -310,7 +311,7 @@ async function renderStoryVideo({ videoUrl, liveFilter, trimStartMs, trimEndMs, 
     });
     const encodedPath = encodeURIComponent(objectPath);
     const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodedPath}?alt=media&token=${downloadToken}`;
-    return { url, storagePath: objectPath, durationMs, ...(artVersion === 1 ? { artVersion: 1 } : {}) };
+    return { url, storagePath: objectPath, durationMs, ...(versionedArt ? { artVersion } : {}) };
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }

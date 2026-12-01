@@ -83,7 +83,7 @@ export async function renderStoryVideo({
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({
-      artVersion: 1,
+      artVersion: 2,
       // Send the setting the editor actually displayed, not a newer server revision.
       videoAppearance: usePublishedVideoFilter && liveFilter
         ? usePhotoFilterConfig.getState().videoFilters[liveFilter] ?? null : null,
@@ -98,7 +98,7 @@ export async function renderStoryVideo({
   if (!response.ok || !data?.success || !data?.url) {
     throw new Error(data?.error || "Story video render failed");
   }
-  if (data.artVersion !== 1) throw new Error("The story renderer needs to be updated.");
+  if (data.artVersion !== 2) throw new Error("The story renderer needs to be updated.");
 
   return {
     url: String(data.url),

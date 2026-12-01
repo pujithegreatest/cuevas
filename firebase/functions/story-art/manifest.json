@@ -163,5 +163,95 @@
     "grid": 8,
     "w": 216,
     "h": 384
+  },
+  "v2-static-heatwave": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-static-thermal": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "v2-static-predator": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "v2-static-scanner": {
+    "grid": 1,
+    "w": 360,
+    "h": 640
+  },
+  "v2-live-heatwave": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-hologram": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-glitch": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-matrix": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-scanner": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-xray": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-infrared": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-neon": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-vaporwave": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-thermal": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-predator": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-chrome": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-radioactive": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
+  },
+  "v2-live-void": {
+    "grid": 8,
+    "w": 216,
+    "h": 384
   }
 }

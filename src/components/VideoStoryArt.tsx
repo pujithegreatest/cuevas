@@ -8,7 +8,9 @@ import type { StoryFilter } from "../types/story";
 export default function VideoStoryArt({filter, live, width, height, positionMs, tint}: {
   filter: StoryFilter; live: boolean; width: number; height: number; positionMs?: number; tint: string | null;
 }) {
-  const key = ((live ? "live-" : "static-") + filter) as keyof typeof manifest;
+  const baseKey = ((live ? "live-" : "static-") + filter) as keyof typeof manifest;
+  const compactKey = ("v2-" + baseKey) as keyof typeof manifest;
+  const key = Object.hasOwn(manifest, compactKey) ? compactKey : baseKey;
   const grid = manifest[key]?.grid ?? 1;
   const [idleMs, setIdleMs] = useState(0);
   const timed = positionMs !== undefined;

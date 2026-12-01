@@ -1,8 +1,10 @@
 const path = require("node:path");
 const manifest = require("./story-art/manifest.json");
 
-function artRecipe(filter, live, startMs, tint) {
-  const id = (live ? "live-" : "static-") + filter;
+function artRecipe(filter, live, startMs, tint, artVersion = 1) {
+  const baseId = (live ? "live-" : "static-") + filter;
+  const compactId = "v2-" + baseId;
+  const id = artVersion === 2 && Object.hasOwn(manifest, compactId) ? compactId : baseId;
   if (!Object.hasOwn(manifest, id)) throw Error("Unknown story artwork");
   const { w, h, grid } = manifest[id];
   const t = Math.max(0, Math.min(Number(startMs) || 0, 86400000)) / 1000;

@@ -1,6 +1,6 @@
 import React, { useId } from "react";
 import { StyleSheet } from "react-native";
-import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Rect, Stop, Text } from "react-native-svg";
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Rect, Stop } from "react-native-svg";
 
 export type MotionPreset = "hologram" | "glitch" | "xray" | "infrared" | "thermal" | "radioactive";
 const TAU = 2 * Math.PI;
@@ -14,10 +14,6 @@ const colors: Record<MotionPreset, [string, string, string]> = {
   infrared: ["#FF9B83", "#F7DEE0", "#260C1D"],
   thermal: ["#FFCA68", "#F983B9", "#321421"],
   radioactive: ["#D9F98B", "#E7FFF3", "#111F20"],
-};
-const labels: Record<MotionPreset, string> = {
-  hologram: "HOLO ID", glitch: "SIGNAL", xray: "BONE", infrared: "IR LOCK",
-  thermal: "THERMAL FIELD", radioactive: "RAD",
 };
 
 export default function LiveCameraMotion({ preset, width, height, tick }: {
@@ -138,10 +134,6 @@ export default function LiveCameraMotion({ preset, width, height, tick }: {
     <Svg width={width} height={height} viewBox="0 0 360 640" style={StyleSheet.absoluteFill} pointerEvents="none">
       <Defs><LinearGradient id={foilId} x1="0" x2="1" y1="0" y2="1"><Stop offset="0" stopColor={light} /><Stop offset="0.55" stopColor={accent} /><Stop offset="1" stopColor={dark} stopOpacity="0.05" /></LinearGradient></Defs>
       {artwork}
-      <Path d="M80 423h185l13 13v21H80Z" fill={dark} opacity={0.8} stroke={accent} strokeWidth={0.7} />
-      <Path d="M80 423h28m170 34h-32" fill="none" stroke={light} strokeWidth={2} />
-      <Text x={92} y={446} fill={light} fontFamily="monospace" fontSize={11} fontWeight="bold">{labels[preset]}</Text>
-      {[0, 1, 2, 3].map((i) => <Rect key={i} x={241 + i * 7} y={441} width={4} height={5} fill={light} opacity={0.26 + 0.74 * orbit(phase * 3 - i / 4)} />)}
     </Svg>
   );
 }

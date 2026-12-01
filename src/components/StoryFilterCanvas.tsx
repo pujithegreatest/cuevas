@@ -46,12 +46,62 @@ interface StoryFilterCanvasProps {
   onPhotoReady?: (uri: string) => void;
 }
 
-const HEATWAVE_ASSETS = {
-  heatBar: require("../../assets/filters/heatwave/ir-heat-bar.png"),
-  pcIcon: require("../../assets/filters/heatwave/pc-icon.png"),
-  batteryIcon: require("../../assets/filters/heatwave/battery-icon.png"),
-  sdIcon: require("../../assets/filters/heatwave/sd-card.png"),
+const HUD_SCALE = 0.44;
+
+function CompactHudArtwork({ width, height, children }: React.PropsWithChildren<{ width: number; height: number }>) {
+  return (
+    <View pointerEvents="none" style={{
+      position: "absolute", width, height,
+      left: width * ((1 - HUD_SCALE) / 2 - 0.04),
+      top: height * 0.29,
+      transform: [{ scale: HUD_SCALE }],
+    }}>
+      {children}
+    </View>
+  );
+}
+
+function CompactHudSvg({ width, height, children }: React.PropsWithChildren<{ width: number; height: number }>) {
+  return (
+    <CompactHudArtwork width={width} height={height}>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+        {children}
+      </Svg>
+    </CompactHudArtwork>
+  );
+}
+
+const FILTER_HUD_TITLES: Partial<Record<StoryFilter, [string, string]>> = {
+  heatwave: ["Heatwave", "#ffe0a6"],
+  hologram: ["Holo ID", "#8efcff"],
+  glitch: ["Signal", "#fca8ee"],
+  matrix: ["Code ID", "#a6ff8b"],
+  scanner: ["Sweep", "#7effdc"],
+  xray: ["Bone", "#dbf6ff"],
+  infrared: ["IR Lock", "#ffb6a6"],
+  neon: ["Circuit", "#82f5ff"],
+  vaporwave: ["Synth", "#ffc0ff"],
+  thermal: ["Heatmap", "#ffca68"],
+  predator: ["Tracker", "#ffaf9c"],
+  chrome: ["LiDAR", "#dbeafe"],
+  radioactive: ["Rad", "#d9f98b"],
+  void: ["Gravity", "#c5baff"],
 };
+
+function FilterHudTitle({ filter, width, height }: { filter: StoryFilter; width: number; height: number }) {
+  const title = FILTER_HUD_TITLES[filter];
+  if (!title || height < 96 || width < 96) return null;
+  const [label, accent] = title;
+  return (
+    <View pointerEvents="none" style={[styles.hudTitle, {
+      right: Math.max(6, width * 0.04),
+      bottom: Math.max(6, height * 0.0375),
+      borderColor: `${accent}66`,
+    }]}>
+      <Text allowFontScaling={false} style={[styles.hudTitleText, { color: accent }]}>{label.toUpperCase()}</Text>
+    </View>
+  );
+}
 
 // 4x5 ColorMatrix tables per filter
 const MATRICES: Record<StoryFilter, number[] | null> = {
@@ -411,23 +461,7 @@ function HeatwaveGrid({ width, height }: { width: number; height: number }) {
   return <>{lines}</>;
 }
 
-function formatHeatwaveClock(time?: number) {
-  const now = time === undefined ? new Date() : new Date(time);
-  const hh = String(now.getHours()).padStart(2, "0");
-  const mm = String(now.getMinutes()).padStart(2, "0");
-  const ss = String(now.getSeconds()).padStart(2, "0");
-  return `${hh}:${mm}:${ss}`;
-}
 
-function getHeatwaveTelemetry(tick: number, width: number, height: number) {
-  const wave = Math.sin(tick * 0.62);
-  const jitter = Math.sin((tick + width) * 1.37) * 0.12 + Math.cos((tick + height) * 0.71) * 0.08;
-  return {
-    temp: 36.7 + wave * 0.52 + jitter,
-    focusX: 0.5 + Math.sin(tick * 0.31) * 0.045,
-    focusY: 0.41 + Math.cos(tick * 0.24) * 0.03,
-  };
-}
 
 function HeatwaveThermalMap({ width, height, tick, animated = true }: { width: number; height: number; tick: number; animated?: boolean }) {
   const phase = animated ? tick : 8;
@@ -571,213 +605,23 @@ function HeatwaveThermoGun({
   );
 }
 
-export function HeatwaveHud({
-  width,
-  height,
-  animated = true,
-  topInset = 0,
-  bottomInset = 0,
-  showColorLayer = true,
-}: {
-  width: number;
-  height: number;
-  animated?: boolean;
-  topInset?: number;
-  bottomInset?: number;
-  showColorLayer?: boolean;
-}) {
+function HeatwaveHud({ width, height, animated = true }: { width: number; height: number; animated?: boolean }) {
   const clock = useContext(HudClockContext);
   const tick = useHudTick(animated, 550);
-
-  const telemetry = getHeatwaveTelemetry(tick, width, height);
-  const focusX = telemetry.focusX;
-  const focusY = telemetry.focusY;
-  const temp = telemetry.temp;
-  const centerX = width * focusX;
-  const centerY = height * focusY;
-  const tempF = temp * 1.8 + 32;
-  const idSuffix = String(758426592 + (tick % 91)).padStart(9, "0");
+  const centerX = width * (0.5 + Math.sin(tick * 0.31) * 0.045);
+  const centerY = height * (0.41 + Math.cos(tick * 0.24) * 0.03);
 
   return (
     <>
       <HeatwaveThermalMap width={width} height={height} tick={tick} animated={animated || clock?.capturedAtMs !== undefined} />
-      <HeatwaveThermoGun width={width} height={height} centerX={centerX} centerY={centerY} tick={tick} />
       <HeatwaveGrid width={width} height={height} />
       <ScanlineOverlay width={width} height={height} />
-      <View
-        style={{
-          position: "absolute",
-          top: topInset + Math.max(8, height * 0.025),
-          left: Math.max(8, width * 0.035),
-          right: Math.max(8, width * 0.035),
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-        }}
-        pointerEvents="none"
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Image
-            source={HEATWAVE_ASSETS.pcIcon}
-            style={{ width: 22, height: 15, tintColor: "#d9ffff" }}
-            contentFit="contain"
-          />
-          <Text
-            style={{
-              color: "#e9ffff",
-              fontSize: 12,
-              fontWeight: "900",
-              letterSpacing: 1.5,
-            }}
-          >
-            CAM 5
-          </Text>
-        </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text
-            style={{
-              color: "#e9ffff",
-              fontSize: 11,
-              fontWeight: "900",
-              letterSpacing: 1.2,
-              textShadowColor: "#00d5ff",
-              textShadowRadius: 6,
-            }}
-          >
-            {formatHeatwaveClock(clock?.capturedAtMs)}
-          </Text>
-          <Image
-            source={HEATWAVE_ASSETS.batteryIcon}
-            style={{ width: 11, height: 18, tintColor: "#d9ffff" }}
-            contentFit="contain"
-          />
-        </View>
-      </View>
-
-      <View
-        style={{
-          position: "absolute",
-          left: Math.max(8, width * 0.04),
-          top: height * 0.13,
-          paddingHorizontal: 10,
-          paddingVertical: 8,
-          borderWidth: 1,
-          borderColor: "rgba(138,252,255,0.45)",
-          backgroundColor: "rgba(0,10,24,0.28)",
-        }}
-        pointerEvents="none"
-      >
-        <Text style={styles.heatwaveTelemetrySmall}>THERMO CAM ONLINE</Text>
-        <Text style={styles.heatwaveStatLine}>CORE {temp.toFixed(1)} °C / {tempF.toFixed(1)} °F</Text>
-        <Text style={styles.heatwaveStatLine}>X {focusX.toFixed(3)}  Y {focusY.toFixed(3)}</Text>
-      </View>
-
-      <View
-        style={{
-          position: "absolute",
-          right: Math.max(6, width * 0.025),
-          top: height * 0.18,
-          height: height * 0.48,
-          width: Math.max(24, width * 0.075),
-          alignItems: "center",
-        }}
-        pointerEvents="none"
-      >
-        <Text style={styles.heatwaveScaleLabel}>{(temp + 5.8).toFixed(1)}</Text>
-        <Image
-          source={HEATWAVE_ASSETS.heatBar}
-          style={{ width: "100%", flex: 1 }}
-          contentFit="contain"
-        />
-        <Text style={styles.heatwaveScaleLabel}>{(temp - 18.4).toFixed(1)}</Text>
-      </View>
-
-      <View
-        style={[
-          styles.heatwaveTargetBox,
-          {
-            left: centerX - width * 0.12,
-            top: centerY - height * 0.07,
-            width: width * 0.24,
-            height: height * 0.14,
-          },
-        ]}
-        pointerEvents="none"
-      />
-      <View
-        style={{
-          position: "absolute",
-          left: centerX - 22,
-          top: centerY - 0.5,
-          width: 44,
-          height: 1,
-          backgroundColor: "rgba(180,255,255,0.8)",
-        }}
-        pointerEvents="none"
-      />
-      <View
-        style={{
-          position: "absolute",
-          left: centerX - 0.5,
-          top: centerY - 22,
-          width: 1,
-          height: 44,
-          backgroundColor: "rgba(180,255,255,0.8)",
-        }}
-        pointerEvents="none"
-      />
-      <View
-        style={[
-          styles.heatwaveTempBadge,
-          {
-            left: Math.min(width - 138, centerX + width * 0.08),
-            top: Math.max(18, centerY - height * 0.07),
-          },
-        ]}
-        pointerEvents="none"
-      >
-        <Text style={styles.heatwaveId}>ID : {idSuffix}</Text>
-        <Text style={styles.heatwaveTemp}>{temp.toFixed(1)} °C</Text>
-        <Text style={styles.heatwaveLock}>THERMO LOCK</Text>
-      </View>
-
-      <View
-        style={[
-          styles.heatwaveGunBadge,
-          {
-            left: Math.max(8, width * 0.06),
-            top: Math.min(height - 92, centerY + height * 0.25),
-          },
-        ]}
-        pointerEvents="none"
-      >
-        <Text style={styles.heatwaveGunLabel}>THERMO GUN</Text>
-        <Text style={styles.heatwaveGunValue}>SCAN PULSE {String(tick % 100).padStart(2, "0")}</Text>
-      </View>
-
-      <View
-        style={{
-          position: "absolute",
-          left: Math.max(8, width * 0.04),
-          right: Math.max(8, width * 0.04),
-          bottom: bottomInset + Math.max(10, height * 0.025),
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-        }}
-        pointerEvents="none"
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-          <Image
-            source={HEATWAVE_ASSETS.sdIcon}
-            style={{ width: 18, height: 18, tintColor: "#d9ffff" }}
-            contentFit="contain"
-          />
-          <Text style={styles.heatwaveFooter} numberOfLines={1}>BIOMETRIC ID : ON</Text>
-        </View>
-        <Text style={[styles.heatwaveFooter, { flex: 1, textAlign: "right" }]} numberOfLines={1}>BODY TEMP : ON</Text>
-      </View>
+      {width >= 96 && height >= 96 && (
+        <CompactHudArtwork width={width} height={height}>
+          <HeatwaveThermoGun width={width} height={height} centerX={centerX} centerY={centerY} tick={tick} />
+        </CompactHudArtwork>
+      )}
+      <FilterHudTitle filter="heatwave" width={width} height={height} />
     </>
   );
 }
@@ -798,32 +642,10 @@ const MOTION_PRESETS: ReadonlySet<StoryFilter> = new Set(["hologram", "glitch", 
 
 function AnimatedCameraPreset({ preset, width, height }: { preset: MotionPreset; width: number; height: number }) {
   const tick = useHudTick(true, 65);
-  return <LiveCameraMotion preset={preset} width={width} height={height} tick={tick} />;
-}
-
-function HudBadge({
-  label,
-  value,
-  accent,
-  style,
-}: {
-  label: string;
-  value?: string;
-  accent: string;
-  style?: any;
-}) {
   return (
-    <View
-      style={[
-        styles.hudBadge,
-        { borderColor: `${accent}77`, backgroundColor: "rgba(0,8,18,0.56)" },
-        style,
-      ]}
-      pointerEvents="none"
-    >
-      <Text style={[styles.hudBadgeLabel, { color: accent }]}>{label}</Text>
-      {value ? <Text style={styles.hudBadgeValue}>{value}</Text> : null}
-    </View>
+    <CompactHudArtwork width={width} height={height}>
+      <LiveCameraMotion preset={preset} width={width} height={height} tick={tick} />
+    </CompactHudArtwork>
   );
 }
 
@@ -831,14 +653,10 @@ function FaceRecognitionHud({
   width,
   height,
   accent = "#00ffc8",
-  label = "FACE LOCK",
-  value = "MATCH 98.7%",
 }: {
   width: number;
   height: number;
   accent?: string;
-  label?: string;
-  value?: string;
 }) {
   const tick = useHudTick(true, 430);
   const faceW = width * 0.48;
@@ -863,7 +681,7 @@ function FaceRecognitionHud({
         colors={["rgba(0,0,0,0.06)", `${accent}16`, "rgba(0,0,0,0.18)"]}
         style={StyleSheet.absoluteFill}
       />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         <Rect
           x={faceX}
           y={faceY}
@@ -907,15 +725,7 @@ function FaceRecognitionHud({
           strokeOpacity={0.72}
           fill="none"
         />
-        <SvgText x={faceX + 10} y={faceY - 12} fill={accent} fontSize="11" fontWeight="900">
-          {label}
-        </SvgText>
-        <SvgText x={faceX + faceW - 102} y={faceY + faceH + 22} fill="#e9ffff" fontSize="10" fontWeight="900">
-          {value}
-        </SvgText>
-      </Svg>
-      <HudBadge label="BIOMETRIC SCAN" value="SUBJECT ACQUIRED" accent={accent} style={{ left: width * 0.06, top: height * 0.14 }} />
-      <HudBadge label="DEPTH" value={`${String(44 + (tick % 9)).padStart(2, "0")}m`} accent={accent} style={{ right: width * 0.06, top: height * 0.56 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -942,7 +752,7 @@ function NeonCircuitHud({ width, height }: { width: number; height: number }) {
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         {nodes.map((node, index) => {
           const next = nodes[(index + 1) % nodes.length];
           return (
@@ -972,8 +782,7 @@ function NeonCircuitHud({ width, height }: { width: number; height: number }) {
         <Circle cx={width * 0.5} cy={height * 0.42} r={width * 0.1} stroke={pink} strokeWidth={2} strokeOpacity={0.55} fill="none" />
         <Line x1={width * 0.36} y1={height * 0.42} x2={width * 0.64} y2={height * 0.42} stroke="#e9ffff" strokeWidth={1} strokeOpacity={0.42} />
         <Line x1={width * 0.5} y1={height * 0.3} x2={width * 0.5} y2={height * 0.54} stroke="#e9ffff" strokeWidth={1} strokeOpacity={0.42} />
-      </Svg>
-      <HudBadge label="NEON CIRCUIT" value="ENERGY ROUTED" accent={accent} style={{ left: width * 0.07, top: height * 0.16 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -989,7 +798,7 @@ function SynthLawHud({ width, height }: { width: number; height: number }) {
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         <Path
           d={`M ${width * 0.08} ${height * 0.61} L ${width * 0.27} ${height * 0.39} L ${width * 0.48} ${height * 0.58} L ${width * 0.72} ${height * 0.35} L ${width * 0.92} ${height * 0.57}`}
           stroke="#00eaff"
@@ -1023,11 +832,7 @@ function SynthLawHud({ width, height }: { width: number; height: number }) {
             fill="rgba(0,0,0,0.12)"
           />
         ))}
-        <SvgText x={width * 0.2} y={height * 0.2} fill={accent} fontSize="12" fontWeight="900">
-          SYNTH AUTH PASS
-        </SvgText>
-      </Svg>
-      <HudBadge label="PROFILE" value="VERIFIED" accent={accent} style={{ right: width * 0.07, top: height * 0.62 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -1038,7 +843,7 @@ function MatrixIdentityHud({ width, height }: { width: number; height: number })
   return (
     <>
       <LinearGradient colors={["rgba(0,80,0,0.16)", "rgba(0,0,0,0.18)"]} style={StyleSheet.absoluteFill} />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         {Array.from({ length: 8 }).map((_, index) => (
           <SvgText
             key={`matrix-code-${index}`}
@@ -1055,8 +860,7 @@ function MatrixIdentityHud({ width, height }: { width: number; height: number })
         <Rect x={width * 0.24} y={height * 0.24} width={width * 0.52} height={height * 0.34} rx={16} stroke={accent} strokeWidth={2} strokeOpacity={0.62} fill="rgba(0,40,0,0.06)" />
         <Line x1={width * 0.24} y1={height * 0.41} x2={width * 0.76} y2={height * 0.41} stroke={accent} strokeWidth={1} strokeOpacity={0.5} />
         <Line x1={width * 0.5} y1={height * 0.24} x2={width * 0.5} y2={height * 0.58} stroke={accent} strokeWidth={1} strokeOpacity={0.5} />
-      </Svg>
-      <HudBadge label="MATRIX ID" value="DECODED" accent={accent} style={{ right: width * 0.07, top: height * 0.62 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -1068,7 +872,7 @@ function ScannerGateHud({ width, height }: { width: number; height: number }) {
   return (
     <>
       <LinearGradient colors={["rgba(0,255,200,0.12)", "rgba(0,80,140,0.18)"]} style={StyleSheet.absoluteFill} />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         <Rect x={width * 0.13} y={height * 0.17} width={width * 0.74} height={height * 0.5} rx={12} stroke={accent} strokeWidth={1.6} strokeOpacity={0.48} fill="none" />
         <Rect x={width * 0.18} y={gateY} width={width * 0.64} height={24} fill={accent} opacity={0.12} />
         <Line x1={width * 0.13} y1={gateY} x2={width * 0.87} y2={gateY} stroke={accent} strokeWidth={3} strokeOpacity={0.72} />
@@ -1086,8 +890,7 @@ function ScannerGateHud({ width, height }: { width: number; height: number }) {
             fill="none"
           />
         ))}
-      </Svg>
-      <HudBadge label="SCANNER" value="SWEEP ACTIVE" accent={accent} style={{ left: width * 0.07, top: height * 0.69 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -1101,7 +904,7 @@ function LidarDepthHud({ width, height }: { width: number; height: number }) {
         colors={["rgba(255,255,255,0.12)", "rgba(140,165,190,0.12)", "rgba(10,16,26,0.18)"]}
         style={StyleSheet.absoluteFill}
       />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         {Array.from({ length: 7 }).map((_, index) => {
           const scale = 0.12 + index * 0.075;
           return (
@@ -1129,8 +932,7 @@ function LidarDepthHud({ width, height }: { width: number; height: number }) {
             opacity={0.38}
           />
         ))}
-      </Svg>
-      <HudBadge label="CHROME LIDAR" value="DEPTH MAPPED" accent="#dbeafe" style={{ left: width * 0.07, top: height * 0.65 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -1143,7 +945,7 @@ function VoidPortalHud({ width, height }: { width: number; height: number }) {
   return (
     <>
       <LinearGradient colors={["rgba(0,0,0,0.46)", "rgba(76,29,149,0.18)", "rgba(0,0,0,0.52)"]} style={StyleSheet.absoluteFill} />
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <CompactHudSvg width={width} height={height}>
         {[0.08, 0.15, 0.24, 0.34].map((radius, index) => (
           <Circle
             key={`void-ring-${index}`}
@@ -1166,8 +968,7 @@ function VoidPortalHud({ width, height }: { width: number; height: number }) {
             opacity={0.25 + (index % 3) * 0.12}
           />
         ))}
-      </Svg>
-      <HudBadge label="VOID GATE" value="GRAVITY LOW" accent={accent} style={{ left: width * 0.07, top: height * 0.66 }} />
+      </CompactHudSvg>
     </>
   );
 }
@@ -1177,11 +978,13 @@ export function FilterEffects({
   width,
   height,
   heatwaveAnimated = true,
+  cameraHud = false,
 }: {
   filter: StoryFilter;
   width: number;
   height: number;
   heatwaveAnimated?: boolean;
+  cameraHud?: boolean;
 }) {
   switch (filter) {
     case "heatwave":
@@ -1309,29 +1112,7 @@ export function FilterEffects({
             end={{ x: 0, y: 1 }}
             style={[StyleSheet.absoluteFill]}
           />
-          <View
-            style={{
-              position: "absolute",
-              top: 8,
-              left: 8,
-              paddingHorizontal: 6,
-              paddingVertical: 2,
-              backgroundColor: "rgba(0,0,0,0.55)",
-              borderRadius: 4,
-            }}
-            pointerEvents="none"
-          >
-            <Text
-              style={{
-                color: "#FF3B00",
-                fontSize: 9,
-                fontWeight: "800",
-                letterSpacing: 1,
-              }}
-            >
-              ●  REC  THERM
-            </Text>
-          </View>
+          {!cameraHud && <FilterHudTitle filter={filter} width={width} height={height} />}
         </>
       );
     case "predator":
@@ -1342,28 +1123,32 @@ export function FilterEffects({
             style={[StyleSheet.absoluteFill]}
           />
           <ScanlineOverlay width={width} height={height} />
-          <View
-            style={{
-              position: "absolute",
-              left: width / 2 - 0.5,
-              top: 0,
-              bottom: 0,
-              width: 1,
-              backgroundColor: "rgba(255,80,0,0.35)",
-            }}
-            pointerEvents="none"
-          />
-          <View
-            style={{
-              position: "absolute",
-              top: height / 2 - 0.5,
-              left: 0,
-              right: 0,
-              height: 1,
-              backgroundColor: "rgba(255,80,0,0.35)",
-            }}
-            pointerEvents="none"
-          />
+          {!cameraHud && width >= 96 && height >= 96 && (
+            <CompactHudArtwork width={width} height={height}>
+                <View
+                  style={{
+                    position: "absolute",
+                    left: width / 2 - 0.5,
+                    top: 0,
+                    bottom: 0,
+                    width: 1,
+                    backgroundColor: "rgba(255,80,0,0.35)",
+                  }}
+                  pointerEvents="none"
+                />
+                <View
+                  style={{
+                    position: "absolute",
+                    top: height / 2 - 0.5,
+                    left: 0,
+                    right: 0,
+                    height: 1,
+                    backgroundColor: "rgba(255,80,0,0.35)",
+                  }}
+                  pointerEvents="none"
+                />
+            </CompactHudArtwork>
+          )}
         </>
       );
     case "scanner":
@@ -1374,28 +1159,32 @@ export function FilterEffects({
             style={[StyleSheet.absoluteFill]}
           />
           <ScanlineOverlay width={width} height={height} />
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: height * 0.38,
-              height: 2,
-              backgroundColor: "rgba(0,255,200,0.55)",
-            }}
-            pointerEvents="none"
-          />
-          <View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              top: height * 0.42,
-              height: 14,
-              backgroundColor: "rgba(0,255,200,0.08)",
-            }}
-            pointerEvents="none"
-          />
+          {!cameraHud && width >= 96 && height >= 96 && (
+            <CompactHudArtwork width={width} height={height}>
+                <View
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: height * 0.38,
+                    height: 2,
+                    backgroundColor: "rgba(0,255,200,0.55)",
+                  }}
+                  pointerEvents="none"
+                />
+                <View
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: height * 0.42,
+                    height: 14,
+                    backgroundColor: "rgba(0,255,200,0.08)",
+                  }}
+                  pointerEvents="none"
+                />
+            </CompactHudArtwork>
+          )}
         </>
       );
     case "chrome":
@@ -1431,19 +1220,15 @@ function LiveFilterEffects({
   filter,
   width,
   height,
-  heatwaveAnimated = true,
 }: {
   filter: StoryFilter;
   width: number;
   height: number;
-  heatwaveAnimated?: boolean;
 }) {
   if (MOTION_PRESETS.has(filter)) {
     return <AnimatedCameraPreset preset={filter as MotionPreset} width={width} height={height} />;
   }
   switch (filter) {
-    case "heatwave":
-      return <HeatwaveHud width={width} height={height} animated={heatwaveAnimated} />;
     case "vaporwave":
       return <SynthLawHud width={width} height={height} />;
     case "matrix":
@@ -1493,7 +1278,7 @@ function LiveFilterEffects({
     case "neon":
       return <NeonCircuitHud width={width} height={height} />;
     case "predator":
-      return <FaceRecognitionHud width={width} height={height} accent="#ff4d26" label="SUBJECT TRACK" value="LOCKED" />;
+      return <FaceRecognitionHud width={width} height={height} accent="#ff4d26" />;
     case "scanner":
       return <ScannerGateHud width={width} height={height} />;
     case "chrome":
@@ -1508,16 +1293,12 @@ export function LiveFilterHud({
   width,
   height,
   animated = true,
-  topInset = 0,
-  bottomInset = 0,
   showColorLayer = true,
 }: {
   filter: StoryFilter;
   width: number;
   height: number;
   animated?: boolean;
-  topInset?: number;
-  bottomInset?: number;
   showColorLayer?: boolean;
 }) {
   if (filter === "none") return null;
@@ -1527,8 +1308,6 @@ export function LiveFilterHud({
         width={width}
         height={height}
         animated={animated}
-        topInset={topInset}
-        bottomInset={bottomInset}
       />
     );
   }
@@ -1541,14 +1320,10 @@ export function LiveFilterHud({
         filter={filter}
         width={width}
         height={height}
-        heatwaveAnimated={animated}
+        cameraHud
       />
-      <LiveFilterEffects
-        filter={filter}
-        width={width}
-        height={height}
-        heatwaveAnimated={animated}
-      />
+      <LiveFilterEffects filter={filter} width={width} height={height} />
+      <FilterHudTitle filter={filter} width={width} height={height} />
     </>
   );
 }
@@ -1565,7 +1340,7 @@ export function LivePhotoEffect({ filter, width, height, clock, gradeBaked = fal
         left: (width - 360) / 2, top: (height - 640) / 2,
         transform: [{ scale }],
       }}>
-        <LiveFilterHud filter={filter} width={360} height={640} topInset={48} bottomInset={76} showColorLayer={!gradeBaked} />
+        <LiveFilterHud filter={filter} width={360} height={640} showColorLayer={!gradeBaked} />
       </View>
     </HudClockContext.Provider>
   );
@@ -1698,117 +1473,17 @@ export default function StoryFilterCanvas({
 }
 
 const styles = StyleSheet.create({
-  hudBadge: {
+  hudTitle: {
     position: "absolute",
-    minWidth: 118,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderWidth: 1,
-  },
-  hudBadgeLabel: {
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 1.1,
-    textShadowColor: "rgba(0,255,255,0.6)",
-    textShadowRadius: 6,
-  },
-  hudBadgeValue: {
-    color: "#e9ffff",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.9,
-    marginTop: 2,
-  },
-  heatwaveScaleLabel: {
-    color: "#e9ffff",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 1,
-    textShadowColor: "#00d5ff",
-    textShadowRadius: 5,
-  },
-  heatwaveTargetBox: {
-    position: "absolute",
-    borderWidth: 1.5,
-    borderColor: "rgba(170,255,255,0.82)",
-    borderStyle: "dashed",
-    backgroundColor: "rgba(0,255,255,0.05)",
-  },
-  heatwaveTempBadge: {
-    position: "absolute",
-    minWidth: 112,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
     borderRadius: 4,
-    borderWidth: 1,
-    borderColor: "rgba(164,255,255,0.35)",
-    backgroundColor: "rgba(10,20,55,0.46)",
+    backgroundColor: "rgba(5,13,24,0.75)",
   },
-  heatwaveId: {
-    color: "#d9ffff",
-    fontSize: 8,
-    fontWeight: "800",
-    letterSpacing: 0.8,
-  },
-  heatwaveTemp: {
-    color: "#43ff34",
-    fontSize: 19,
-    fontWeight: "900",
-    letterSpacing: 0.7,
-    textShadowColor: "#00ff9d",
-    textShadowRadius: 8,
-  },
-  heatwaveLock: {
-    color: "#d9ffff",
-    fontSize: 7,
-    fontWeight: "900",
-    letterSpacing: 1.1,
-    marginTop: 1,
-  },
-  heatwaveGunBadge: {
-    position: "absolute",
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: "rgba(0,216,255,0.42)",
-    backgroundColor: "rgba(0,8,22,0.5)",
-  },
-  heatwaveGunLabel: {
-    color: "#d9ffff",
-    fontSize: 7,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-  heatwaveGunValue: {
-    color: "#43ff34",
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.9,
-    marginTop: 2,
-  },
-  heatwaveTelemetrySmall: {
-    color: "#d9ffff",
-    fontSize: 7,
-    fontWeight: "900",
-    letterSpacing: 1,
-    marginBottom: 3,
-  },
-  heatwaveStatLine: {
-    color: "#58ff39",
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.9,
-    textShadowColor: "#00ff9d",
-    textShadowRadius: 5,
-  },
-  heatwaveFooter: {
-    color: "#d9ffff",
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-    textShadowColor: "#00d5ff",
-    textShadowRadius: 5,
+  hudTitleText: {
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: "700",
   },
 });
